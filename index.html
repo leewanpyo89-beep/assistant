@@ -56,12 +56,13 @@
     .icon-btn { width: 36px; height: 36px; border-radius: 50%; background: rgba(255,255,255,0.12); display: flex; align-items: center; justify-content: center; color: #fff; text-decoration: none; }
     .icon-btn:active { transform: scale(0.95); background: rgba(255,255,255,0.2); }
     .hero-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+    .hero-row2 { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .hero-label { font-size: 14px; font-weight: 500; color: rgba(255,255,255,0.75); }
     .pill { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 600; background: rgba(255,255,255,0.14); color: #fff; }
     .pill i { width: 6px; height: 6px; border-radius: 50%; background: #34D399; display: inline-block; }
     .pill.bad i { background: #FB7185; }
     .pill.none i { background: #38BDF8; }
-    .hero-amount { font-size: 36px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; }
+    .hero-amount { font-size: 36px; font-weight: 800; letter-spacing: -0.6px; line-height: 1.1; min-width: 0; }
     .hero-amount small { font-size: 22px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
     .glass { margin-top: 18px; border-radius: 18px; padding: 14px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); }
     .glass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
@@ -75,6 +76,32 @@
     .cat-legend b { color: #fff; font-weight: 700; margin-left: 4px; }
     .dot { width: 8px; height: 8px; border-radius: 3px; display: inline-block; margin-right: 6px; }
 
+    /* AI 조언 버튼 (헤더) */
+    .adv-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 700; color: #fff; background: rgba(52,211,153,0.18); border: 1px solid rgba(110,231,183,0.45); flex-shrink: 0; }
+    .adv-chip i { width: 8px; height: 8px; border-radius: 50%; background: #34D399; display: inline-block; }
+    .adv-chip.warn { background: rgba(245,158,11,0.22); border-color: rgba(251,191,36,0.55); }
+    .adv-chip.warn i { background: #FBBF24; }
+    .adv-chip.danger { background: rgba(244,63,94,0.26); border-color: rgba(251,113,133,0.6); }
+    .adv-chip.danger i { background: #FB7185; animation: blink 1.6s ease-in-out infinite; }
+    .adv-chip:active { transform: scale(0.96); }
+    @keyframes blink { 50% { opacity: 0.3; } }
+
+    /* AI 조언 내용 (시트 안) */
+    .adv-box { border-radius: 20px; padding: 16px; background: #F0FDF4; border: 1px solid #BBF7D0; }
+    .adv-box.warn { background: #FFFBEB; border-color: #FDE68A; }
+    .adv-box.danger { background: #FFF1F2; border-color: #FECDD3; }
+    .adv-head { display: flex; align-items: flex-start; gap: 8px; }
+    .adv-badge { flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; background: #10B981; padding: 3px 8px; border-radius: 999px; margin-top: 1px; }
+    .adv-box.warn .adv-badge { background: #F59E0B; }
+    .adv-box.danger .adv-badge { background: #F43F5E; }
+    .adv-title { font-size: 16px; font-weight: 800; color: #191F28; line-height: 1.35; }
+    .adv-lines { margin: 10px 0 0; padding-left: 18px; font-size: 14.5px; font-weight: 500; line-height: 1.6; color: #333D4B; }
+    .adv-lines li + li { margin-top: 5px; }
+    .adv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; font-size: 12px; color: #8B95A1; }
+    .adv-refresh { font-size: 13px; font-weight: 700; color: #4338CA; background: #EEF2FF; padding: 7px 13px; border-radius: 999px; }
+    .adv-refresh:active { background: #E0E7FF; }
+    .adv-note { font-size: 12px; color: #8B95A1; line-height: 1.5; margin-top: 12px; }
+
     /* 흰 카드 */
     .main { position: relative; z-index: 10; margin: -30px 14px 0; }
     .card { background: #fff; border-radius: 26px; box-shadow: 0 8px 30px rgba(15,23,42,0.06); border: 1px solid rgba(226,232,240,0.8); overflow: hidden; }
@@ -84,21 +111,6 @@
     .seg button.on { background: #fff; color: #191F28; font-weight: 700; box-shadow: 0 1px 3px rgba(15,23,42,0.1); }
     .view { padding: 4px 16px 20px; }
     .hidden { display: none !important; }
-
-    /* AI 조언 카드 */
-    .advice { margin: 0 0 12px; background: #F0FDF4; border-radius: 22px; padding: 14px 16px 10px; border: 1px solid #BBF7D0; box-shadow: 0 8px 30px rgba(15,23,42,0.06); }
-    .advice.warn { background: #FFFBEB; border-color: #FDE68A; }
-    .advice.danger { background: #FFF1F2; border-color: #FECDD3; }
-    .adv-head { display: flex; align-items: flex-start; gap: 8px; }
-    .adv-badge { flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; background: #10B981; padding: 3px 8px; border-radius: 999px; margin-top: 1px; }
-    .advice.warn .adv-badge { background: #F59E0B; }
-    .advice.danger .adv-badge { background: #F43F5E; }
-    .adv-title { font-size: 15px; font-weight: 800; color: #191F28; line-height: 1.35; }
-    .adv-lines { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; font-weight: 500; line-height: 1.55; color: #333D4B; }
-    .adv-lines li + li { margin-top: 3px; }
-    .adv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 11.5px; color: #8B95A1; }
-    .adv-refresh { font-size: 12px; font-weight: 700; color: #4338CA; padding: 5px 8px; border-radius: 8px; }
-    .adv-refresh:active { background: rgba(67,56,202,0.08); }
 
     .chips { display: flex; justify-content: center; gap: 8px; padding: 10px 0 6px; overflow-x: auto; }
     .chips::-webkit-scrollbar { display: none; }
@@ -290,7 +302,10 @@
         <span class="hero-label">이번 달 지출</span>
         <span class="pill none" id="comparePill"><i></i><span id="compareText">불러오는 중</span></span>
       </div>
-      <div class="hero-amount tnum"><span id="heroExpense">0</span><small>원</small></div>
+      <div class="hero-row2">
+        <div class="hero-amount tnum"><span id="heroExpense">0</span><small>원</small></div>
+        <button type="button" class="adv-chip hidden" id="advChip" onclick="openAdvice()" aria-label="AI 조언 보기"><i></i><span id="advChipText">괜찮아요</span></button>
+      </div>
 
       <div class="glass">
         <div class="glass-grid">
@@ -309,19 +324,6 @@
     </header>
 
     <main class="main">
-      <!-- AI 조언 카드 -->
-      <div class="advice hidden" id="adviceCard">
-        <div class="adv-head">
-          <span class="adv-badge" id="advBadge">괜찮아요</span>
-          <span class="adv-title" id="advTitle"></span>
-        </div>
-        <ul class="adv-lines" id="advLines"></ul>
-        <div class="adv-foot">
-          <span id="advTime"></span>
-          <button type="button" class="adv-refresh" id="advRefresh" onclick="fetchAdvice(true)">새로 받기</button>
-        </div>
-      </div>
-
       <div class="card">
         <div class="seg-wrap">
           <div class="seg four">
@@ -404,6 +406,29 @@
   </div>
 
   <div id="toast"></div>
+
+  <!-- AI 조언 시트 -->
+  <div class="backdrop" id="adviceModal" onclick="if(event.target===this) closeAdvice()">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2>AI 재무 조언</h2>
+        <button type="button" class="x-btn" onclick="closeAdvice()" aria-label="닫기">✕</button>
+      </div>
+      <div class="adv-box" id="advBox">
+        <div class="adv-head">
+          <span class="adv-badge" id="advBadge">괜찮아요</span>
+          <span class="adv-title" id="advTitle">조언을 불러오는 중이에요</span>
+        </div>
+        <ul class="adv-lines" id="advLines"></ul>
+      </div>
+      <div class="adv-foot">
+        <span id="advTime"></span>
+        <button type="button" class="adv-refresh" id="advRefresh" onclick="fetchAdvice(true)">새로 받기</button>
+      </div>
+      <div class="adv-note">AI가 가계부·부채·저축 숫자를 보고 낸 참고 의견이에요. 대출 상환 같은 큰 결정 전에는 은행에 조건(중도상환수수료 등)을 꼭 확인하세요.</div>
+    </div>
+  </div>
 
   <!-- 수정/삭제 시트 -->
   <div class="backdrop" id="editModal" onclick="if(event.target===this) closeEditModal()">
@@ -614,6 +639,7 @@
     var debtDelTimer = null;
     var fixedDelArmed = false;
     var fixedDelTimer = null;
+    var adviceData = null;
     var adviceLoading = false;
     var adviceShown = false;
 
@@ -823,16 +849,36 @@
     };
 
     function renderAdvice(a) {
-      var card = $('adviceCard');
-      if (!a || !a.lines || !a.lines.length) { card.className = 'advice hidden'; return; }
+      var chip = $('advChip');
+      if (!a || !a.lines || !a.lines.length) {
+        chip.className = 'adv-chip hidden';
+        return;
+      }
+      adviceData = a;
       var meta = ADV_META[a.level] || ADV_META.warn;
-      card.className = 'advice' + meta.cls;
+      chip.className = 'adv-chip' + meta.cls;
+      $('advChipText').innerText = meta.label;
+
+      $('advBox').className = 'adv-box' + meta.cls;
       $('advBadge').innerText = meta.label;
       $('advTitle').innerText = a.title || '';
       var h = '';
       for (var i = 0; i < a.lines.length; i++) h += '<li>' + esc(a.lines[i]) + '</li>';
       $('advLines').innerHTML = h;
-      $('advTime').innerText = (a.updatedAt ? a.updatedAt + ' 기준 · ' : '') + 'AI 참고 의견';
+      $('advTime').innerText = a.updatedAt ? (a.updatedAt + ' 기준') : '';
+    }
+
+    function openAdvice() {
+      if (!adviceData) {
+        showToast('조언을 불러오는 중이에요');
+        fetchAdvice(false);
+        return;
+      }
+      $('adviceModal').className = 'backdrop open';
+    }
+
+    function closeAdvice() {
+      $('adviceModal').className = 'backdrop';
     }
 
     function fetchAdvice(force) {
