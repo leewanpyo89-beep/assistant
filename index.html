@@ -86,6 +86,14 @@
     .adv-chip:active { transform: scale(0.96); }
     @keyframes blink { 50% { opacity: 0.3; } }
 
+    /* 알림 목록 (시트 위쪽) */
+    .alert-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+    .alert-item { border-radius: 16px; padding: 12px 14px; background: #FFFBEB; border: 1px solid #FDE68A; }
+    .alert-item.danger { background: #FFF1F2; border-color: #FECDD3; }
+    .alert-item b { display: block; font-size: 14.5px; font-weight: 800; color: #191F28; line-height: 1.35; }
+    .alert-item span { display: block; font-size: 13px; font-weight: 500; color: #4E5968; line-height: 1.5; margin-top: 3px; }
+    .sec-title { font-size: 13px; font-weight: 700; color: #6B7684; margin: 0 0 8px; }
+
     /* AI 조언 내용 (시트 안) */
     .adv-box { border-radius: 20px; padding: 16px; background: #F0FDF4; border: 1px solid #BBF7D0; }
     .adv-box.warn { background: #FFFBEB; border-color: #FDE68A; }
@@ -123,6 +131,7 @@
     .group-sum { font-size: 13px; font-weight: 600; color: #6B7684; }
     .row { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 6px; margin: 0 -6px; border-radius: 16px; text-align: left; }
     .row:active { background: #F8FAFC; transform: scale(0.99); }
+    .row.static-row:active { background: none; transform: none; }
     .row-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
     .ico { width: 44px; height: 44px; border-radius: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
     .ico svg { width: 21px; height: 21px; }
@@ -195,6 +204,17 @@
     .stat-amt { font-size: 15px; font-weight: 700; }
     .stat-track { height: 6px; border-radius: 999px; background: #F1F5F9; overflow: hidden; }
     .stat-track div { height: 100%; border-radius: 999px; }
+
+    /* 예산 · 구독 (통계) */
+    .bud-item { margin-bottom: 14px; }
+    .bud-line { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 5px; }
+    .bud-name { font-size: 14.5px; font-weight: 700; color: #191F28; }
+    .bud-amt { font-size: 13px; font-weight: 600; color: #6B7684; white-space: nowrap; }
+    .bud-amt b { color: #191F28; font-weight: 800; }
+    .bud-track { height: 8px; border-radius: 999px; background: #F1F5F9; overflow: hidden; }
+    .bud-track div { height: 100%; border-radius: 999px; }
+    .sub-total { font-size: 13px; font-weight: 700; color: #4E5968; }
+    .bud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 10px; margin-bottom: 6px; }
 
     /* 하단 입력 */
     .dock { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; z-index: 30; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(255,255,255,0.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid rgba(226,232,240,0.8); }
@@ -323,7 +343,7 @@
       </div>
       <div class="hero-row2">
         <div class="hero-amount tnum"><span id="heroExpense">0</span><small>원</small></div>
-        <button type="button" class="adv-chip hidden" id="advChip" onclick="openAdvice()" aria-label="AI 조언 보기"><i></i><span id="advChipText">괜찮아요</span></button>
+        <button type="button" class="adv-chip hidden" id="advChip" onclick="openAdvice()" aria-label="알림과 AI 조언 보기"><i></i><span id="advChipText">괜찮아요</span></button>
       </div>
 
       <div class="glass">
@@ -390,6 +410,17 @@
           <div class="stat-top"><b>카테고리별 지출 비중</b><span id="statTotal"></span></div>
           <div class="stat-bar" id="statBar"></div>
           <div id="statList"></div>
+
+          <div id="budgetBox" class="hidden">
+            <div class="sec-head"><b>예산</b><button type="button" class="add-btn" onclick="openBudgetModal()">설정</button></div>
+            <div id="budgetList"></div>
+          </div>
+
+          <div id="subBox" class="hidden">
+            <div class="sec-head"><b>구독·반복결제</b><span class="sub-total tnum" id="subTotal"></span></div>
+            <div class="sec-note">최근 몇 달 동안 매달 비슷한 금액이 나간 곳이에요</div>
+            <div id="subList"></div>
+          </div>
         </section>
 
         <section id="view-debt" class="view hidden">
@@ -426,14 +457,16 @@
 
   <div id="toast"></div>
 
-  <!-- AI 조언 시트 -->
+  <!-- 알림 · AI 조언 시트 -->
   <div class="backdrop" id="adviceModal" onclick="if(event.target===this) closeAdvice()">
     <div class="sheet">
       <div class="grab"></div>
       <div class="sheet-head">
-        <h2>AI 재무 조언</h2>
+        <h2>알림 · AI 조언</h2>
         <button type="button" class="x-btn" onclick="closeAdvice()" aria-label="닫기">✕</button>
       </div>
+      <div class="alert-list hidden" id="alertList"></div>
+      <div class="sec-title hidden" id="advSecTitle">AI 조언</div>
       <div class="adv-box" id="advBox">
         <div class="adv-head">
           <span class="adv-badge" id="advBadge">괜찮아요</span>
@@ -445,7 +478,23 @@
         <span id="advTime"></span>
         <button type="button" class="adv-refresh" id="advRefresh" onclick="fetchAdvice(true)">새로 받기</button>
       </div>
-      <div class="adv-note">AI가 가계부·부채·저축 숫자를 보고 낸 참고 의견이에요. 대출 상환 같은 큰 결정 전에는 은행에 조건(중도상환수수료 등)을 꼭 확인하세요.</div>
+      <div class="adv-note">AI가 가계부·부채·저축 숫자를 보고 낸 참고 의견이에요. 대출 상환 같은 큰 결정 전에는 은행에 조건(중도상환수수료 등)을 꼭 확인하세요. 잔액 경고는 마지막으로 받은 은행 알림의 잔액 기준이에요.</div>
+    </div>
+  </div>
+
+  <!-- 예산 설정 시트 -->
+  <div class="backdrop" id="budgetModal" onclick="if(event.target===this) closeBudgetModal()">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2>월 예산 설정</h2>
+        <button type="button" class="x-btn" onclick="closeBudgetModal()" aria-label="닫기">✕</button>
+      </div>
+      <p class="setup-msg">카테고리별로 한 달에 쓸 금액을 정해 두세요. 비워 두거나 0이면 예산 없이 둬요. 80%를 넘으면 위쪽 알림에 표시돼요.</p>
+      <div class="bud-grid" id="budgetInputs"></div>
+      <div class="btns">
+        <button type="button" class="btn-save" id="btnBudgetSave" onclick="confirmSaveBudget()">저장하기</button>
+      </div>
     </div>
   </div>
 
@@ -544,6 +593,17 @@
       <div class="fg">
         <label class="fl">매월 납부액 (원)</label>
         <input type="number" inputmode="numeric" id="debtPayAmount" class="fc" placeholder="원리금 또는 이자">
+      </div>
+      <div class="fg">
+        <label class="fl">출금 통장</label>
+        <select id="debtAccount" class="fc">
+          <option value="">정하지 않음</option>
+          <option value="국민">국민</option>
+          <option value="농협">농협</option>
+          <option value="우리">우리</option>
+          <option value="카카오뱅크">카카오뱅크</option>
+        </select>
+        <div class="toggle-note">납부일 3일 전부터 이 통장 잔액(은행 알림 기준)이 납부액보다 적으면 위쪽에 경고가 떠요.</div>
       </div>
       <div class="fg">
         <label class="fl">납부 내역 자동 기록</label>
@@ -669,9 +729,12 @@
     var adviceData = null;
     var adviceLoading = false;
     var adviceShown = false;
+    var currentAlerts = [];
+    var pendingShare = '';
 
     var THEMES = ['navy', 'indigo', 'charcoal'];
     var currentTheme = 'navy';
+    var BUDGET_CATS = ['식비', '카페/간식', '교통/차량', '쇼핑', '생활/고정비', '의료/건강', '문화/여가', '기타'];
 
     var CAT = {
       '카페/간식': { bg: '#FFF4E5', color: '#D97706', bar: '#F59E0B', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-5v2m4-2v2m4-2v2"/>' },
@@ -731,6 +794,41 @@
       });
     }
 
+    /* ---------- 공유받은 내용 (카톡 → 공유 → 내 비서) ---------- */
+    function readShareParams() {
+      try {
+        var q = new URLSearchParams(location.search);
+        if (!q.has('text') && !q.has('title') && !q.has('url')) return '';
+        var text = q.get('text') || '';
+        var title = q.get('title') || '';
+        var url = q.get('url') || '';
+        var s = text;
+        if (title && s.indexOf(title) === -1) s = title + '\n' + s;
+        if (url && s.indexOf(url) === -1) s = s + '\n' + url;
+        // 새로고침해도 다시 처리되지 않도록 주소에서 지움
+        history.replaceState(null, '', location.pathname);
+        return s.trim();
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function handleShare(text) {
+      if (!text) return;
+      pendingShare = '';
+      var btn = $('sendBtn');
+      btn.disabled = true;
+      showToast('공유받은 내용을 정리하는 중...');
+      api('submit', { text: text.slice(0, 4000), month: currentYm || '', source: 'share' }).then(function(res) {
+        btn.disabled = false;
+        applyMutation(res);
+      }).catch(function(err) {
+        btn.disabled = false;
+        $('userInput').value = text.slice(0, 500);
+        showToast('오류: ' + err.message + ' · 입력창에 넣어 뒀어요');
+      });
+    }
+
     /* ---------- 시작 ---------- */
     var THEME_COLORS = { navy: '#162440', indigo: '#312E81', charcoal: '#1F2937' };
 
@@ -743,12 +841,14 @@
       if ('serviceWorker' in navigator) {
         navigator.serviceWorker.register('./sw.js').catch(function() {});
       }
+      pendingShare = readShareParams();
       var cfg = getConfig();
       if (!cfg.url || !cfg.token) {
         openSetup('처음 한 번만 연결 정보를 입력하면 이 기기에 저장돼요.');
       } else {
         fetchMonthData('');
         fetchAdvice(false);
+        if (pendingShare) handleShare(pendingShare);
       }
     };
 
@@ -868,24 +968,57 @@
       }
     }
 
-    /* ---------- AI 조언 ---------- */
+    /* ---------- 알림 · AI 조언 ---------- */
     var ADV_META = {
       good: { label: '괜찮아요', cls: '' },
       warn: { label: '주의', cls: ' warn' },
       danger: { label: '경고', cls: ' danger' }
     };
+    var LEVEL_RANK = { good: 0, warn: 1, danger: 2 };
+
+    // 헤더 칩: AI 조언 단계와 알림 중 더 심각한 쪽 색으로, 알림이 있으면 개수도 표시
+    function renderChip() {
+      var chip = $('advChip');
+      if (!adviceData && !currentAlerts.length) {
+        chip.className = 'adv-chip hidden';
+        return;
+      }
+      var lvl = adviceData ? (ADV_META[adviceData.level] ? adviceData.level : 'warn') : 'good';
+      for (var i = 0; i < currentAlerts.length; i++) {
+        var al = currentAlerts[i].level === 'danger' ? 'danger' : 'warn';
+        if (LEVEL_RANK[al] > LEVEL_RANK[lvl]) lvl = al;
+      }
+      var meta = ADV_META[lvl];
+      chip.className = 'adv-chip' + meta.cls;
+      $('advChipText').innerText = meta.label + (currentAlerts.length ? ' ' + currentAlerts.length : '');
+    }
+
+    function renderAlerts() {
+      var box = $('alertList');
+      if (!currentAlerts.length) {
+        box.className = 'alert-list hidden';
+        box.innerHTML = '';
+        $('advSecTitle').className = 'sec-title hidden';
+      } else {
+        var h = '';
+        for (var i = 0; i < currentAlerts.length; i++) {
+          var a = currentAlerts[i];
+          h += '<div class="alert-item' + (a.level === 'danger' ? ' danger' : '') + '"><b>' + esc(a.title) + '</b><span>' + esc(a.text) + '</span></div>';
+        }
+        box.innerHTML = h;
+        box.className = 'alert-list';
+        $('advSecTitle').className = 'sec-title';
+      }
+      renderChip();
+    }
 
     function renderAdvice(a) {
-      var chip = $('advChip');
       if (!a || !a.lines || !a.lines.length) {
-        chip.className = 'adv-chip hidden';
+        renderChip();
         return;
       }
       adviceData = a;
       var meta = ADV_META[a.level] || ADV_META.warn;
-      chip.className = 'adv-chip' + meta.cls;
-      $('advChipText').innerText = meta.label;
-
       $('advBox').className = 'adv-box' + meta.cls;
       $('advBadge').innerText = meta.label;
       $('advTitle').innerText = a.title || '';
@@ -893,14 +1026,16 @@
       for (var i = 0; i < a.lines.length; i++) h += '<li>' + esc(a.lines[i]) + '</li>';
       $('advLines').innerHTML = h;
       $('advTime').innerText = a.updatedAt ? (a.updatedAt + ' 기준') : '';
+      renderChip();
     }
 
     function openAdvice() {
-      if (!adviceData) {
+      if (!adviceData && !currentAlerts.length) {
         showToast('조언을 불러오는 중이에요');
         fetchAdvice(false);
         return;
       }
+      if (!adviceData) fetchAdvice(false);
       $('adviceModal').className = 'backdrop open';
     }
 
@@ -972,6 +1107,7 @@
       document.getElementById('setupModal').className = 'backdrop';
       fetchMonthData('');
       fetchAdvice(false);
+      if (pendingShare) handleShare(pendingShare);
     }
 
     function pickDefaultDate() {
@@ -1021,6 +1157,11 @@
       if (!selectedCalDate || selectedCalDate.indexOf(currentYm) !== 0) selectedCalDate = pickDefaultDate();
       rowRegistry = [];
       document.getElementById('monthLabel').innerText = currentYm.slice(0, 4) + '년 ' + Number(currentYm.slice(5, 7)) + '월';
+      // 알림은 이번 달 데이터에만 들어 있음 (다른 달을 볼 때는 마지막 알림 유지)
+      if (appData.selectedMonth === todayStr().slice(0, 7) && appData.alerts) {
+        currentAlerts = appData.alerts;
+        renderAlerts();
+      }
       renderHero();
       if (activeTab === 'list') renderTimeline();
       if (activeTab === 'calendar') renderCalendar();
@@ -1381,6 +1522,7 @@
         yc.className = 'yc hidden';
         barEl.innerHTML = '';
         listEl.innerHTML = '<div class="empty">불러오는 중...</div>';
+        renderStatExtras();
         return;
       }
 
@@ -1408,6 +1550,8 @@
         yc.className = 'yc hidden';
       }
 
+      renderStatExtras();
+
       if (exp === 0 || cats.length === 0) {
         barEl.innerHTML = '';
         listEl.innerHTML = '<div class="empty">분석할 지출 내역이 없어요</div>';
@@ -1428,6 +1572,97 @@
       }
       barEl.innerHTML = barHtml;
       listEl.innerHTML = listHtml;
+    }
+
+    /* 예산 · 구독 (월별 통계 아래) */
+    function renderStatExtras() {
+      if (statMode !== 'month' || !statData) {
+        $('budgetBox').className = 'hidden';
+        $('subBox').className = 'hidden';
+        return;
+      }
+
+      var budgets = statData.budgets || {};
+      var spentMap = {};
+      var cats = statData.categoryBreakdown || [];
+      for (var i = 0; i < cats.length; i++) spentMap[cats[i].category] = cats[i].amount;
+      var bh = '';
+      for (var j = 0; j < BUDGET_CATS.length; j++) {
+        var c = BUDGET_CATS[j];
+        var b = Number(budgets[c]) || 0;
+        if (b <= 0) continue;
+        var spent = Number(spentMap[c]) || 0;
+        var pct = spent / b * 100;
+        var color = pct >= 100 ? '#F43F5E' : (pct >= 80 ? '#F59E0B' : '#10B981');
+        bh += '<div class="bud-item"><div class="bud-line"><span class="bud-name">' + esc(c) + '</span>' +
+              '<span class="bud-amt tnum"><b>' + won(spent) + '</b> / ' + won(b) + '</span></div>' +
+              '<div class="bud-track"><div style="width:' + Math.min(100, pct) + '%; background:' + color + ';"></div></div></div>';
+      }
+      if (!bh) bh = '<div class="sec-note" style="margin:0 0 6px;">카테고리별 한도를 정해 두면 80%를 넘을 때 알려드려요. 오른쪽 위 "설정"을 눌러 보세요.</div>';
+      $('budgetList').innerHTML = bh;
+      $('budgetBox').className = '';
+
+      var subs = statData.subs || [];
+      if (!subs.length) {
+        $('subBox').className = 'hidden';
+        return;
+      }
+      var total = 0;
+      var sh = '';
+      for (var k = 0; k < subs.length; k++) {
+        var s = subs[k];
+        total += Number(s.amount) || 0;
+        sh += '<div class="row static-row">' +
+                '<div class="row-left">' + iconBadge(s.category) +
+                  '<div class="row-text"><div class="row-title">' + esc(s.name) + '</div>' +
+                  '<div class="row-sub">매달 ' + s.day + '일쯤 · ' + s.months + '달째' + (s.paidThisMonth ? ' · 이번 달 결제됨' : '') + '</div></div>' +
+                '</div><span class="row-amt tnum">-' + won(s.amount) + '</span></div>';
+      }
+      $('subList').innerHTML = sh;
+      $('subTotal').innerText = '매달 약 ' + won(total);
+      $('subBox').className = '';
+    }
+
+    /* 예산 설정 시트 */
+    function openBudgetModal() {
+      var b = (statData && statData.budgets) || {};
+      var h = '';
+      for (var i = 0; i < BUDGET_CATS.length; i++) {
+        var v = Number(b[BUDGET_CATS[i]]) || 0;
+        h += '<div class="fg" style="margin:0;"><label class="fl">' + esc(BUDGET_CATS[i]) + '</label>' +
+             '<input type="number" inputmode="numeric" class="fc" id="bud-' + i + '" placeholder="0" value="' + (v > 0 ? v : '') + '"></div>';
+      }
+      $('budgetInputs').innerHTML = h;
+      $('budgetModal').className = 'backdrop open';
+    }
+
+    function closeBudgetModal() {
+      $('budgetModal').className = 'backdrop';
+    }
+
+    function confirmSaveBudget() {
+      var map = {};
+      for (var i = 0; i < BUDGET_CATS.length; i++) {
+        map[BUDGET_CATS[i]] = Math.max(0, Number($('bud-' + i).value) || 0);
+      }
+      var btn = $('btnBudgetSave');
+      btn.disabled = true;
+      btn.innerText = '저장 중...';
+      api('budgetSave', { budgets: map, month: currentYm }).then(function(res) {
+        btn.disabled = false;
+        btn.innerText = '저장하기';
+        closeBudgetModal();
+        if (statData) {
+          statData.budgets = res.budgets || {};
+          try { localStorage.setItem('stats_' + statMode + '_' + statPeriod, JSON.stringify(statData)); } catch (e) {}
+          if (activeTab === 'stats') renderStats();
+        }
+        applyMutation(res);
+      }).catch(function(err) {
+        btn.disabled = false;
+        btn.innerText = '저장하기';
+        showToast('오류: ' + err.message);
+      });
     }
 
     /* ---------- 수정 / 삭제 ---------- */
@@ -1638,6 +1873,11 @@
         html += '<div class="dc-gauge"><div style="width:' + pct + '%; background:' + color + ';"></div></div><div class="dc-gl tnum">' + esc(gl) + '</div>';
       }
       if (info.length > 0) html += '<div class="dc-info tnum">' + esc(info.join(' · ')) + '</div>';
+      if (d.account) {
+        var accTxt = d.account + ' 통장에서 출금';
+        if (d.accBalance !== null && d.accBalance !== undefined) accTxt += ' · 잔액 ' + won(d.accBalance) + (d.accAt ? ' (' + d.accAt + ')' : '');
+        html += '<div class="dc-info tnum">' + esc(accTxt) + '</div>';
+      }
       return html + '</button>';
     }
 
@@ -1730,6 +1970,7 @@
       $('debtRate').value = d ? numStr(d.rate) : '';
       $('debtPayDay').value = d ? numStr(d.payDay) : '';
       $('debtPayAmount').value = d ? numStr(d.payAmount) : '';
+      $('debtAccount').value = d ? (d.account || '') : '';
       $('debtAuto').value = (d && !d.auto) ? 'N' : 'Y';
       $('btnDebtDelete').style.display = d ? '' : 'none';
       updateDebtLabels();
@@ -1766,6 +2007,7 @@
         rate: Number($('debtRate').value) || 0,
         payDay: day,
         payAmount: Number($('debtPayAmount').value) || 0,
+        account: $('debtAccount').value,
         auto: $('debtAuto').value === 'Y'
       };
       if (editingDebt) {
