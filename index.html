@@ -85,6 +85,21 @@
     .view { padding: 4px 16px 20px; }
     .hidden { display: none !important; }
 
+    /* AI 조언 카드 */
+    .advice { margin: 0 0 12px; background: #F0FDF4; border-radius: 22px; padding: 14px 16px 10px; border: 1px solid #BBF7D0; box-shadow: 0 8px 30px rgba(15,23,42,0.06); }
+    .advice.warn { background: #FFFBEB; border-color: #FDE68A; }
+    .advice.danger { background: #FFF1F2; border-color: #FECDD3; }
+    .adv-head { display: flex; align-items: flex-start; gap: 8px; }
+    .adv-badge { flex-shrink: 0; font-size: 11px; font-weight: 800; color: #fff; background: #10B981; padding: 3px 8px; border-radius: 999px; margin-top: 1px; }
+    .advice.warn .adv-badge { background: #F59E0B; }
+    .advice.danger .adv-badge { background: #F43F5E; }
+    .adv-title { font-size: 15px; font-weight: 800; color: #191F28; line-height: 1.35; }
+    .adv-lines { margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; font-weight: 500; line-height: 1.55; color: #333D4B; }
+    .adv-lines li + li { margin-top: 3px; }
+    .adv-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 6px; font-size: 11.5px; color: #8B95A1; }
+    .adv-refresh { font-size: 12px; font-weight: 700; color: #4338CA; padding: 5px 8px; border-radius: 8px; }
+    .adv-refresh:active { background: rgba(67,56,202,0.08); }
+
     .chips { display: flex; justify-content: center; gap: 8px; padding: 10px 0 6px; overflow-x: auto; }
     .chips::-webkit-scrollbar { display: none; }
     .chip { flex-shrink: 0; padding: 7px 14px; border-radius: 999px; font-size: 13px; font-weight: 600; background: #F2F4F6; color: #6B7684; }
@@ -111,6 +126,7 @@
     .row-sub { font-size: 13px; font-weight: 500; color: #6B7684; margin-top: 2px; }
     .row-amt { font-size: 16px; font-weight: 700; color: #191F28; white-space: nowrap; flex-shrink: 0; }
     .row-amt.inc { color: #2563EB; }
+    .row-amt.trf { color: #8B95A1; }
     .time-pill { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; font-weight: 700; color: #4338CA; background: #fff; border: 1px solid #C7D2FE; padding: 5px 11px; border-radius: 999px; white-space: nowrap; flex-shrink: 0; }
     .hint { font-size: 12px; color: #6B7684; text-align: right; padding-top: 4px; }
     .empty { text-align: center; padding: 44px 0; color: #6B7684; font-size: 15px; font-weight: 600; }
@@ -195,6 +211,7 @@
     .dt-label { font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.75); }
     .dt-amt { font-size: 30px; font-weight: 800; letter-spacing: -0.5px; margin-top: 4px; }
     .dt-sub { font-size: 13px; font-weight: 600; color: rgba(255,255,255,0.82); margin-top: 8px; }
+    .dt-sub + .dt-sub { margin-top: 3px; }
     .sec-head { display: flex; justify-content: space-between; align-items: center; margin: 22px 0 10px; }
     .sec-head b { font-size: 15px; font-weight: 700; color: #191F28; }
     .add-btn { font-size: 13px; font-weight: 700; color: #4338CA; background: #EEF2FF; padding: 7px 13px; border-radius: 999px; }
@@ -202,11 +219,13 @@
     .sec-note { font-size: 12.5px; color: #6B7684; margin: -4px 0 6px; line-height: 1.45; }
     .debt-card { width: 100%; display: block; text-align: left; background: #fff; border: 1px solid #E8ECF1; border-radius: 20px; padding: 15px 16px; margin-bottom: 10px; box-shadow: 0 2px 8px rgba(15,23,42,0.04); }
     .debt-card:active { background: #F8FAFC; transform: scale(0.99); }
+    .debt-card.static:active { background: #fff; transform: none; }
     .dc-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
     .dc-name { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 16px; font-weight: 700; color: #191F28; }
     .dc-name span.nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .dc-kind { flex-shrink: 0; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; color: #4338CA; background: #EEF2FF; }
     .dc-kind.mt { color: #B45309; background: #FEF3C7; }
+    .dc-kind.sv { color: #047857; background: #D1FAE5; }
     .dc-bal { font-size: 18px; font-weight: 800; color: #191F28; white-space: nowrap; }
     .dc-gauge { height: 8px; border-radius: 999px; background: #F1F5F9; overflow: hidden; margin: 13px 0 7px; }
     .dc-gauge div { height: 100%; border-radius: 999px; transition: width 0.4s ease; }
@@ -290,6 +309,19 @@
     </header>
 
     <main class="main">
+      <!-- AI 조언 카드 -->
+      <div class="advice hidden" id="adviceCard">
+        <div class="adv-head">
+          <span class="adv-badge" id="advBadge">괜찮아요</span>
+          <span class="adv-title" id="advTitle"></span>
+        </div>
+        <ul class="adv-lines" id="advLines"></ul>
+        <div class="adv-foot">
+          <span id="advTime"></span>
+          <button type="button" class="adv-refresh" id="advRefresh" onclick="fetchAdvice(true)">새로 받기</button>
+        </div>
+      </div>
+
       <div class="card">
         <div class="seg-wrap">
           <div class="seg four">
@@ -344,9 +376,13 @@
             <div class="dt-label">총 남은 부채</div>
             <div class="dt-amt tnum" id="debtTotal">0원</div>
             <div class="dt-sub tnum" id="debtMonthly"></div>
+            <div class="dt-sub tnum" id="debtNet"></div>
           </div>
           <div class="sec-head"><b>대출 · 마이너스통장</b><button type="button" class="add-btn" onclick="openDebtModal(-1)">+ 추가</button></div>
           <div id="debtList"><div class="empty">불러오는 중...</div></div>
+          <div class="sec-head"><b>저축 · 예금</b></div>
+          <div class="sec-note">구글 시트의 [저축현황] 탭에서 추가·수정할 수 있어요</div>
+          <div id="savingList"></div>
           <div class="sec-head"><b>매달 자동 기록</b><button type="button" class="add-btn" onclick="openFixedModal(-1)">+ 추가</button></div>
           <div class="sec-note">문자가 오지 않는 월급·자동이체를 정해 둔 날짜에 내역으로 기록해요</div>
           <div id="fixedList"></div>
@@ -399,6 +435,7 @@
           <option value="대출/이자">대출/이자</option>
           <option value="기타">기타</option>
           <option value="수입">수입</option>
+          <option value="이체">이체 (합계 제외)</option>
         </select>
       </div>
       <div class="fg">
@@ -460,9 +497,9 @@
         <label class="fl">납부 내역 자동 기록</label>
         <select id="debtAuto" class="fc">
           <option value="Y">납부일에 내역에 자동으로 기록</option>
-          <option value="N">기록 안 함 (카드 문자로 들어와요)</option>
+          <option value="N">기록 안 함 (은행 알림으로 들어와요)</option>
         </select>
-        <div class="toggle-note">자동 기록하면 납부일에 '대출/이자' 지출이 한 줄 생겨요. 잔액은 직접 고쳐 주세요.</div>
+        <div class="toggle-note">자동 기록하면 납부일에 '대출/이자' 지출이 한 줄 생기고, 대출은 이자를 뺀 원금만큼 잔액도 줄어요. 은행 알림으로 기록되는 대출은 '기록 안 함'을 추천해요.</div>
       </div>
       <div class="btns">
         <button type="button" class="btn-del" id="btnDebtDelete" onclick="confirmDeleteDebt()">삭제</button>
@@ -569,6 +606,7 @@
     var statData = null;
     var debts = [];
     var fixedItems = [];
+    var savings = [];
     var debtsLoaded = false;
     var editingDebt = null;
     var editingFixed = null;
@@ -576,6 +614,8 @@
     var debtDelTimer = null;
     var fixedDelArmed = false;
     var fixedDelTimer = null;
+    var adviceLoading = false;
+    var adviceShown = false;
 
     var THEMES = ['navy', 'indigo', 'charcoal'];
     var currentTheme = 'navy';
@@ -590,6 +630,7 @@
       '의료/건강': { bg: '#ECFEFF', color: '#0891B2', bar: '#06B6D4', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m6-6H6"/>' },
       '수입': { bg: '#EBF3FF', color: '#2563EB', bar: '#3B82F6', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 7a2 2 0 012-2h14a2 2 0 012 2v10a2 2 0 01-2 2H5a2 2 0 01-2-2V7zm0 3h18m-5 4h2"/>' },
       '대출/이자': { bg: '#FFF1F2', color: '#E11D48', bar: '#F43F5E', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 10l9-6 9 6M5 10v8m4-8v8m6-8v8m4-8v8M3 21h18"/>' },
+      '이체': { bg: '#F1F5F9', color: '#64748B', bar: '#94A3B8', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 7h13l-4-4M17 17H4l4 4"/>' },
       '기타': { bg: '#F3F4F6', color: '#4B5563', bar: '#9CA3AF', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M7 7h10M7 12h10M7 17h6"/>' }
     };
     var WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -620,6 +661,12 @@
       var dt = new Date(Number(dStr.slice(0, 4)), Number(dStr.slice(5, 7)) - 1, Number(dStr.slice(8, 10)));
       return Number(dStr.slice(5, 7)) + '월 ' + Number(dStr.slice(8, 10)) + '일 ' + WEEK[dt.getDay()] + '요일';
     }
+    function daysUntil(ds) {
+      var t = new Date();
+      t.setHours(0, 0, 0, 0);
+      var d = new Date(Number(ds.slice(0, 4)), Number(ds.slice(5, 7)) - 1, Number(ds.slice(8, 10)));
+      return Math.round((d.getTime() - t.getTime()) / 86400000);
+    }
     function sortItems(arr) {
       return arr.slice().sort(function(a, b) {
         if (a.date !== b.date) return a.date < b.date ? -1 : 1;
@@ -648,6 +695,7 @@
         openSetup('처음 한 번만 연결 정보를 입력하면 이 기기에 저장돼요.');
       } else {
         fetchMonthData('');
+        fetchAdvice(false);
       }
     };
 
@@ -752,6 +800,7 @@
 
     function refreshNow() {
       fetchMonthData(currentYm || '');
+      fetchAdvice(false);
     }
 
     function applyMutation(res) {
@@ -764,6 +813,52 @@
       } else {
         showToast('처리에 실패했습니다.');
       }
+    }
+
+    /* ---------- AI 조언 ---------- */
+    var ADV_META = {
+      good: { label: '괜찮아요', cls: '' },
+      warn: { label: '주의', cls: ' warn' },
+      danger: { label: '경고', cls: ' danger' }
+    };
+
+    function renderAdvice(a) {
+      var card = $('adviceCard');
+      if (!a || !a.lines || !a.lines.length) { card.className = 'advice hidden'; return; }
+      var meta = ADV_META[a.level] || ADV_META.warn;
+      card.className = 'advice' + meta.cls;
+      $('advBadge').innerText = meta.label;
+      $('advTitle').innerText = a.title || '';
+      var h = '';
+      for (var i = 0; i < a.lines.length; i++) h += '<li>' + esc(a.lines[i]) + '</li>';
+      $('advLines').innerHTML = h;
+      $('advTime').innerText = (a.updatedAt ? a.updatedAt + ' 기준 · ' : '') + 'AI 참고 의견';
+    }
+
+    function fetchAdvice(force) {
+      if (adviceLoading) return;
+      if (!adviceShown) {
+        try {
+          var c = JSON.parse(localStorage.getItem('advice_cache') || 'null');
+          if (c) renderAdvice(c);
+        } catch (e) {}
+        adviceShown = true;
+      }
+      adviceLoading = true;
+      var btn = $('advRefresh');
+      if (force) btn.innerText = '받는 중...';
+      api('advice', { refresh: !!force }).then(function(j) {
+        adviceLoading = false;
+        btn.innerText = '새로 받기';
+        if (j.advice) {
+          try { localStorage.setItem('advice_cache', JSON.stringify(j.advice)); } catch (e) {}
+          renderAdvice(j.advice);
+        }
+      }).catch(function() {
+        adviceLoading = false;
+        btn.innerText = '새로 받기';
+        if (force) showToast('조언을 불러오지 못했어요');
+      });
     }
 
     /* ---------- 설정 ---------- */
@@ -803,6 +898,7 @@
       }
       document.getElementById('setupModal').className = 'backdrop';
       fetchMonthData('');
+      fetchAdvice(false);
     }
 
     function pickDefaultDate() {
@@ -936,6 +1032,10 @@
         left = iconBadge('수입');
         sub = esc(item.category);
         right = '<span class="row-amt inc tnum">+' + won(item.amount) + '</span>';
+      } else if (item.type === '이체') {
+        left = iconBadge('이체');
+        sub = '이체 · 합계 제외';
+        right = '<span class="row-amt trf tnum">' + won(item.amount) + '</span>';
       } else {
         left = iconBadge(item.category);
         sub = esc(item.category);
@@ -1237,7 +1337,7 @@
         document.getElementById('editModalTitle').innerText = '내역 수정';
         document.getElementById('editTimeGroup').className = 'fg hidden';
         document.getElementById('editCategoryGroup').className = 'fg';
-        document.getElementById('editCategory').value = item.category || '기타';
+        document.getElementById('editCategory').value = item.type === '이체' ? '이체' : (item.category || '기타');
         document.getElementById('editAmountGroup').className = 'fg';
         document.getElementById('editAmount').value = item.amount || 0;
       }
@@ -1272,7 +1372,7 @@
 
       setBusy(true, '저장 중...');
       var newCat = document.getElementById('editCategory').value;
-      var newType = editingItem.type === '일정' ? '일정' : (newCat === '수입' ? '수입' : '지출');
+      var newType = editingItem.type === '일정' ? '일정' : (newCat === '수입' ? '수입' : (newCat === '이체' ? '이체' : '지출'));
       var payload = {
         rowIndex: editingItem.rowIndex,
         eventId: editingItem.eventId,
@@ -1339,7 +1439,7 @@
       } catch (e) { return null; }
     }
     function writeDebtCache() {
-      try { localStorage.setItem('debts_cache', JSON.stringify({ debts: debts, fixed: fixedItems })); } catch (e) {}
+      try { localStorage.setItem('debts_cache', JSON.stringify({ debts: debts, fixed: fixedItems, savings: savings })); } catch (e) {}
     }
 
     function fetchDebts() {
@@ -1349,6 +1449,7 @@
         if (cached) {
           debts = cached.debts || [];
           fixedItems = cached.fixed || [];
+          savings = cached.savings || [];
           renderDebt();
         }
       }
@@ -1357,6 +1458,7 @@
         setSyncing(false);
         debts = j.debts || [];
         fixedItems = j.fixed || [];
+        savings = j.savings || [];
         debtsLoaded = true;
         writeDebtCache();
         if (activeTab === 'debt') renderDebt();
@@ -1412,6 +1514,22 @@
       return html + '</button>';
     }
 
+    function savingCardHtml(v) {
+      var html = '<div class="debt-card static">' +
+        '<div class="dc-top"><div class="dc-name"><span class="nm">' + esc(v.name) + '</span><span class="dc-kind sv">' + esc(v.kind || '예금') + '</span></div>' +
+        '<div class="dc-bal tnum">' + won(v.amount) + '</div></div>';
+      if (v.maturity) {
+        var dd = daysUntil(v.maturity);
+        html += '<div class="dc-gl tnum" style="margin-top:10px;">만기 ' + esc(v.maturity.replace(/-/g, '.')) + (dd >= 0 ? ' · D-' + dd : ' · 만기 지남') + '</div>';
+      }
+      var info = [];
+      if (v.rate > 0) info.push('금리 ' + v.rate + '%');
+      if (v.monthly > 0) info.push('월 ' + won(v.monthly));
+      if (v.expected > 0) info.push('만기 수령 ' + won(v.expected));
+      if (info.length > 0) html += '<div class="dc-info tnum">' + esc(info.join(' · ')) + '</div>';
+      return html + '</div>';
+    }
+
     function fixedRowHtml(f, i) {
       var inc = f.kind === '수입';
       return '<button type="button" class="row" onclick="openFixedModal(' + i + ')">' +
@@ -1427,8 +1545,17 @@
         total += Number(debts[i].balance) || 0;
         monthly += Number(debts[i].payAmount) || 0;
       }
+      var savTotal = 0;
+      for (var s = 0; s < savings.length; s++) savTotal += Number(savings[s].amount) || 0;
+
       $('debtTotal').innerText = won(total);
       $('debtMonthly').innerText = monthly > 0 ? ('매달 ' + won(monthly) + ' 납부') : (debts.length === 0 ? '등록된 부채가 없어요' : '');
+      if (savings.length > 0) {
+        var net = total - savTotal;
+        $('debtNet').innerText = '저축 ' + won(savTotal) + ' · ' + (net >= 0 ? '순부채 ' + won(net) : '순자산 ' + won(-net));
+      } else {
+        $('debtNet').innerText = '';
+      }
 
       var listEl = $('debtList');
       if (debts.length === 0) {
@@ -1437,6 +1564,15 @@
         var h = '';
         for (var j = 0; j < debts.length; j++) h += debtCardHtml(debts[j], j);
         listEl.innerHTML = h;
+      }
+
+      var sEl = $('savingList');
+      if (savings.length === 0) {
+        sEl.innerHTML = debtsLoaded ? '<div class="empty" style="padding:22px 0;">등록된 저축이 없어요<small>시트의 [저축현황] 탭에 적어 주세요</small></div>' : '';
+      } else {
+        var sh = '';
+        for (var q = 0; q < savings.length; q++) sh += savingCardHtml(savings[q]);
+        sEl.innerHTML = sh;
       }
 
       var fEl = $('fixedList');
