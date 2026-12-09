@@ -526,6 +526,7 @@
           <option value="생활/고정비">생활/고정비</option>
           <option value="의료/건강">의료/건강</option>
           <option value="문화/여가">문화/여가</option>
+          <option value="구독">구독</option>
           <option value="대출/이자">대출/이자</option>
           <option value="기타">기타</option>
           <option value="수입">수입</option>
@@ -650,6 +651,7 @@
           <option value="생활/고정비">생활/고정비</option>
           <option value="의료/건강">의료/건강</option>
           <option value="문화/여가">문화/여가</option>
+          <option value="구독">구독</option>
           <option value="대출/이자">대출/이자</option>
           <option value="기타">기타</option>
         </select>
@@ -735,13 +737,14 @@
 
     var THEMES = ['navy', 'indigo', 'charcoal'];
     var currentTheme = 'navy';
-    var BUDGET_CATS = ['식비', '카페/간식', '교통/차량', '쇼핑', '생활/고정비', '의료/건강', '문화/여가', '기타'];
+    var BUDGET_CATS = ['식비', '카페/간식', '교통/차량', '쇼핑', '생활/고정비', '의료/건강', '문화/여가', '구독', '기타'];
 
     var CAT = {
       '카페/간식': { bg: '#FFF4E5', color: '#D97706', bar: '#F59E0B', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M18 8h1a4 4 0 010 8h-1M2 8h16v9a4 4 0 01-4 4H6a4 4 0 01-4-4V8zm4-5v2m4-2v2m4-2v2"/>' },
       '교통/차량': { bg: '#E8F8F0', color: '#059669', bar: '#10B981', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M8 17a2 2 0 11-4 0 2 2 0 014 0zm12 0a2 2 0 11-4 0 2 2 0 014 0zM4 11V7a3 3 0 013-3h10a3 3 0 013 3v4M4 11h16v5H4v-5z"/>' },
       '식비': { bg: '#FFF0EC', color: '#EA580C', bar: '#F97316', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 3v7a3 3 0 003 3v8m0-18v7m3-7v7M17 3v18m0-18a4 4 0 014 4v5h-4"/>' },
       '문화/여가': { bg: '#F3EEFF', color: '#7C3AED', bar: '#8B5CF6', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19a3 3 0 11-6 0 3 3 0 016 0zm12-3a3 3 0 11-6 0 3 3 0 016 0z"/>' },
+      '구독': { bg: '#E0F2FE', color: '#0369A1', bar: '#0EA5E9', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5M20 20v-5h-5M5.6 15A8 8 0 0018.4 18M18.4 9A8 8 0 005.6 6"/>' },
       '쇼핑': { bg: '#FCEEF5', color: '#DB2777', bar: '#EC4899', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>' },
       '생활/고정비': { bg: '#EEF2F6', color: '#475569', bar: '#64748B', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5M5 9.5V20h14V9.5M9 20v-6h6v6"/>' },
       '의료/건강': { bg: '#ECFEFF', color: '#0891B2', bar: '#06B6D4', svg: '<path stroke-linecap="round" stroke-linejoin="round" d="M12 6v12m6-6H6"/>' },
