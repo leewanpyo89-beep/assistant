@@ -765,9 +765,10 @@
     function $(id) { return document.getElementById(id); }
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
     function won(n) { return Number(n || 0).toLocaleString('ko-KR') + '원'; }
+    // 캘린더 칸 금액: 100만 원 이상은 만 원 단위로 줄여서 (예: 2,544,900 → 254만)
     function calAmt(n) {
       n = Number(n) || 0;
-      if (n >= 1000000) return (Math.round(n / 100000) / 10) + '만';
+      if (n >= 1000000) return Math.round(n / 10000).toLocaleString('ko-KR') + '만';
       return n.toLocaleString('ko-KR');
     }
     function formatWonShort(num) {
