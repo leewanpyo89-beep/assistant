@@ -66,10 +66,12 @@
     .hero-amount small { font-size: 22px; font-weight: 700; margin-left: 2px; opacity: 0.9; }
     .glass { margin-top: 18px; border-radius: 18px; padding: 14px; background: rgba(255,255,255,0.09); border: 1px solid rgba(255,255,255,0.14); }
     .glass-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .glass-grid > div + div { border-left: 1px solid rgba(255,255,255,0.14); padding-left: 12px; }
+    .glass-grid > div + * { border-left: 1px solid rgba(255,255,255,0.14); padding-left: 12px; }
     .g-label { font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.72); margin-bottom: 2px; }
     .g-val { font-size: 16px; font-weight: 700; }
     .g-val.inc { color: #4ADE80; }
+    .g-btn { display: block; width: 100%; text-align: left; color: inherit; }
+    .g-btn:active { opacity: 0.7; }
     .cat-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; gap: 2px; background: rgba(255,255,255,0.14); margin-top: 14px; }
     .cat-bar div { height: 100%; transition: width 0.4s ease; }
     .cat-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; font-size: 13px; font-weight: 500; color: rgba(255,255,255,0.88); }
@@ -109,6 +111,18 @@
     .adv-refresh { font-size: 13px; font-weight: 700; color: #4338CA; background: #EEF2FF; padding: 7px 13px; border-radius: 999px; }
     .adv-refresh:active { background: #E0E7FF; }
     .adv-note { font-size: 12px; color: #8B95A1; line-height: 1.5; margin-top: 12px; }
+
+    /* 보유 잔액 시트 */
+    .cash-total { display: flex; justify-content: space-between; align-items: baseline; padding: 2px 2px 10px; border-bottom: 1px solid #F1F3F5; }
+    .cash-total span { font-size: 13px; font-weight: 600; color: #6B7684; }
+    .cash-total b { font-size: 24px; font-weight: 800; color: #191F28; }
+    .cash-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 2px; border-bottom: 1px solid #F1F3F5; }
+    .cash-bank { font-size: 15px; font-weight: 700; color: #191F28; }
+    .cash-at { font-size: 12px; font-weight: 500; color: #8B95A1; margin-top: 2px; }
+    .cash-amt { font-size: 16px; font-weight: 800; color: #191F28; white-space: nowrap; }
+    .cash-amt.none { font-size: 13px; font-weight: 600; color: #8B95A1; }
+    .cash-sub { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: 13px; font-weight: 600; color: #6B7684; background: #F7F8FA; border-radius: 14px; padding: 12px 14px; margin-top: 14px; }
+    .cash-sub b { font-size: 14px; font-weight: 800; color: #191F28; white-space: nowrap; }
 
     /* 흰 카드 */
     .main { position: relative; z-index: 10; margin: -30px 14px 0; }
@@ -353,10 +367,10 @@
             <div class="g-label">수입</div>
             <div class="g-val inc tnum" id="heroIncome">0원</div>
           </div>
-          <div>
-            <div class="g-label">남은 돈</div>
-            <div class="g-val tnum" id="heroBalance">0원</div>
-          </div>
+          <button type="button" class="g-btn" onclick="openCash()" aria-label="보유 잔액 자세히 보기">
+            <div class="g-label">보유 잔액 ›</div>
+            <div class="g-val tnum" id="heroBalance">-</div>
+          </button>
         </div>
         <div class="cat-bar" id="catBar"></div>
         <div class="cat-legend" id="catLegend"></div>
@@ -457,6 +471,21 @@
   </div>
 
   <div id="toast"></div>
+
+  <!-- 보유 잔액 시트 -->
+  <div class="backdrop" id="cashModal" onclick="if(event.target===this) closeCash()">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2>보유 잔액</h2>
+        <button type="button" class="x-btn" onclick="closeCash()" aria-label="닫기">✕</button>
+      </div>
+      <div class="cash-total"><span>통장 합계 (마이너스통장 제외)</span><b class="tnum" id="cashTotal">-</b></div>
+      <div id="cashList"></div>
+      <div class="cash-sub"><span id="cashMonthLabel">이번 달 수입 − 지출</span><b class="tnum" id="cashMonthNet">0원</b></div>
+      <div class="adv-note">은행 앱 알림에 찍힌 마지막 잔액을 더한 금액이에요. 실제와 다르거나 아직 알림이 없는 통장은 아래 입력창에 "국민 잔액 120만원"처럼 적으면 맞춰져요.</div>
+    </div>
+  </div>
 
   <!-- 알림 · AI 조언 시트 -->
   <div class="backdrop" id="adviceModal" onclick="if(event.target===this) closeAdvice()">
@@ -734,9 +763,11 @@
     var adviceShown = false;
     var currentAlerts = [];
     var pendingShare = '';
+    var lastCash = null;
 
     var THEMES = ['navy', 'indigo', 'charcoal'];
     var currentTheme = 'navy';
+    var BANKS = ['국민', '농협', '우리', '카카오뱅크'];
     var BUDGET_CATS = ['식비', '카페/간식', '교통/차량', '쇼핑', '생활/고정비', '의료/건강', '문화/여가', '구독', '기타'];
     // 헤더 막대에서 상위 4개 외 나머지를 묶은 '그 외' 색 (기타 회색과 구분되는 밝은 색)
     var ETC_COLOR = '#E2E8F0';
@@ -975,6 +1006,44 @@
       }
     }
 
+    /* ---------- 보유 잔액 ---------- */
+    function openCash() {
+      var c = lastCash;
+      var hasData = c && c.accounts && c.accounts.length;
+      $('cashTotal').innerText = hasData ? won(c.total) : '-';
+
+      var byBank = {};
+      if (hasData) {
+        for (var i = 0; i < c.accounts.length; i++) byBank[c.accounts[i].bank] = c.accounts[i];
+      }
+      var order = BANKS.slice();
+      if (hasData) {
+        for (var j = 0; j < c.accounts.length; j++) {
+          if (order.indexOf(c.accounts[j].bank) === -1) order.push(c.accounts[j].bank);
+        }
+      }
+      var h = '';
+      for (var k = 0; k < order.length; k++) {
+        var a = byBank[order[k]];
+        h += '<div class="cash-row"><div><div class="cash-bank">' + esc(order[k]) + '</div>' +
+             '<div class="cash-at">' + (a ? esc(a.at) + ' 알림 기준' : '아직 잔액 알림이 없어요') + '</div></div>' +
+             (a ? '<span class="cash-amt tnum">' + won(a.balance) + '</span>' : '<span class="cash-amt none">-</span>') +
+             '</div>';
+      }
+      $('cashList').innerHTML = h;
+
+      if (appData) {
+        var net = (Number(appData.totalIncome) || 0) - (Number(appData.totalExpense) || 0);
+        $('cashMonthLabel').innerText = Number(currentYm.slice(5, 7)) + '월 수입 − 지출';
+        $('cashMonthNet').innerText = (net < 0 ? '-' : '+') + won(Math.abs(net));
+      }
+      $('cashModal').className = 'backdrop open';
+    }
+
+    function closeCash() {
+      $('cashModal').className = 'backdrop';
+    }
+
     /* ---------- 알림 · AI 조언 ---------- */
     var ADV_META = {
       good: { label: '괜찮아요', cls: '' },
@@ -1169,6 +1238,8 @@
         currentAlerts = appData.alerts;
         renderAlerts();
       }
+      // 보유 잔액은 어느 달을 보든 지금 기준
+      if (appData.cash) lastCash = appData.cash;
       renderHero();
       if (activeTab === 'list') renderTimeline();
       if (activeTab === 'calendar') renderCalendar();
@@ -1184,7 +1255,7 @@
 
       document.getElementById('heroExpense').innerText = exp.toLocaleString('ko-KR');
       document.getElementById('heroIncome').innerText = won(inc);
-      document.getElementById('heroBalance').innerText = (inc - exp < 0 ? '-' : '') + won(Math.abs(inc - exp));
+      document.getElementById('heroBalance').innerText = (lastCash && lastCash.accounts && lastCash.accounts.length) ? won(lastCash.total) : '-';
 
       var pill = document.getElementById('comparePill');
       var txt = document.getElementById('compareText');
