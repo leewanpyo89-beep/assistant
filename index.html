@@ -160,7 +160,7 @@
     .dday-txt { font-size: 11px; font-weight: 800; color: #818CF8; white-space: nowrap; }
     .dday-txt.now { color: #fff; background: #4F46E5; padding: 1px 7px; border-radius: 999px; }
 
-    /* 일정: 전체·캘린더용 (다른 내역과 같은 틀) */
+    /* 일정: 다른 내역과 같은 틀 (예비용) */
     .row-left.sch-left { flex: 1; }
     .time-ico { width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; background: #EEF0FF; color: #4338CA; font-size: 13px; font-weight: 800; letter-spacing: -0.3px; display: flex; align-items: center; justify-content: center; }
     .sch-body { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
@@ -168,7 +168,7 @@
     .dday-side .dday-txt { font-size: 12.5px; color: #6366F1; }
     .dday-side .dday-txt.now { color: #fff; font-size: 12px; padding: 2px 8px; }
 
-    /* 일정: 일정 칩 전용 타임라인 */
+    /* 일정: 타임라인 */
     .sch-row { width: 100%; display: flex; align-items: stretch; gap: 10px; text-align: left; }
     .sch-row:active .sch-card { background: #EBEFFF; transform: scale(0.99); }
     .sch-time { width: 48px; flex-shrink: 0; display: flex; flex-direction: column; align-items: flex-end; justify-content: center; gap: 3px; }
@@ -187,7 +187,7 @@
     .empty { text-align: center; padding: 44px 0; color: #6B7684; font-size: 15px; font-weight: 600; }
     .empty small { display: block; margin-top: 4px; font-size: 13px; font-weight: 400; }
 
-    /* 캘린더 */
+    /* 캘린더 (내역 → 캘린더: 금액 표시) */
     .wd { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 12px; font-weight: 600; color: #6B7684; margin: 8px 0; }
     .wd .sun { color: #F43F5E; } .wd .sat { color: #3B82F6; }
     .cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 4px; text-align: center; }
@@ -199,11 +199,21 @@
     .cell .c-inc { font-size: 10.5px; font-weight: 700; color: #2563EB; margin-top: 3px; line-height: 1.1; letter-spacing: -0.3px; }
     .cell .c-exp { font-size: 10.5px; font-weight: 600; color: #6B7684; margin-top: 1px; line-height: 1.1; letter-spacing: -0.3px; }
     .cell.sel .c-inc, .cell.sel .c-exp { color: rgba(255,255,255,0.88); }
-    .cell .sch { position: absolute; top: 5px; right: 8px; width: 6px; height: 6px; border-radius: 50%; background: #FF8A3D; }
     .day-box { margin-top: 14px; padding-top: 14px; border-top: 1px solid #F1F3F5; }
     .day-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
     .day-head b { font-size: 14px; color: #333D4B; }
     .day-head span { font-size: 13px; font-weight: 600; color: #6B7684; }
+
+    /* 일정 → 달력: 금액 없이 작게 */
+    .wd.small { margin: 4px 0 4px; font-size: 11.5px; }
+    .cal-grid.mini { row-gap: 2px; }
+    .cal-grid.mini .cell { min-height: 40px; padding-top: 5px; border-radius: 12px; }
+    .cal-grid.mini .cell .num { font-size: 14px; }
+    .cell .s-dots { display: flex; gap: 3px; margin-top: 4px; height: 5px; }
+    .cell .s-dots i { width: 5px; height: 5px; border-radius: 50%; background: #6366F1; display: block; }
+    .cell.sel .s-dots i { background: #fff; }
+    .link-btn { font-size: 12.5px; font-weight: 700; color: #4338CA; background: #EEF2FF; padding: 5px 11px; border-radius: 999px; }
+    .link-btn:active { background: #E0E7FF; }
 
     /* 통계 */
     .stat-top { display: flex; justify-content: space-between; align-items: center; margin: 10px 0 12px; }
@@ -319,7 +329,7 @@
     .yc-bar { width: 62%; max-width: 18px; border-radius: 6px 6px 3px 3px; background: #C7D2FE; }
     .yc-col.max .yc-bar { background: #4F46E5; }
     .yc-m { font-size: 10.5px; font-weight: 600; color: #8B95A1; margin-top: 5px; }
-    /* 내역 이전 보기 */
+    /* 지난 내역 보기 */
     .past-btn { display: block; width: 100%; margin: 12px 0 2px; padding: 11px 0; border-radius: 14px; background: #F2F4F6; color: #4E5968; font-size: 13.5px; font-weight: 700; text-align: center; }
     .past-btn:active { background: #E5E8EB; }
     .today-tag { display: inline-block; margin-left: 6px; padding: 2px 8px; border-radius: 999px; background: #191F28; color: #fff; font-size: 11px; font-weight: 700; vertical-align: 1px; }
@@ -382,28 +392,45 @@
         <div class="seg-wrap">
           <div class="seg four">
             <button type="button" id="tabbtn-list" class="on" onclick="switchTab('list')">내역</button>
-            <button type="button" id="tabbtn-calendar" onclick="switchTab('calendar')">캘린더</button>
+            <button type="button" id="tabbtn-schedule" onclick="switchTab('schedule')">일정</button>
             <button type="button" id="tabbtn-stats" onclick="switchTab('stats')">통계</button>
             <button type="button" id="tabbtn-debt" onclick="switchTab('debt')">부채</button>
           </div>
         </div>
 
+        <!-- 내역: 돈이 오간 것만 -->
         <section id="view-list" class="view">
           <div class="chips">
             <button type="button" class="chip on" id="chip-all" onclick="setFilter('all')">전체</button>
             <button type="button" class="chip" id="chip-expense" onclick="setFilter('expense')">지출</button>
             <button type="button" class="chip" id="chip-income" onclick="setFilter('income')">수입</button>
-            <button type="button" class="chip" id="chip-schedule" onclick="setFilter('schedule')">일정</button>
+            <button type="button" class="chip" id="chip-calendar" onclick="setFilter('calendar')">캘린더</button>
           </div>
           <div id="timeline"><div class="empty">불러오는 중...</div></div>
+          <div id="moneyCal" class="hidden">
+            <div class="wd"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
+            <div class="cal-grid" id="calGrid"></div>
+            <div class="day-box">
+              <div class="day-head"><b id="dayTitle"></b><span id="daySub"></span></div>
+              <div id="dayItems"></div>
+            </div>
+          </div>
         </section>
 
-        <section id="view-calendar" class="view hidden">
-          <div class="wd"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
-          <div class="cal-grid" id="calGrid"></div>
-          <div class="day-box">
-            <div class="day-head"><b id="dayTitle"></b><span id="daySub"></span></div>
-            <div id="dayItems"></div>
+        <!-- 일정 -->
+        <section id="view-schedule" class="view hidden">
+          <div class="chips">
+            <button type="button" class="chip on" id="schchip-list" onclick="setSchMode('list')">일정 목록</button>
+            <button type="button" class="chip" id="schchip-cal" onclick="setSchMode('cal')">달력</button>
+          </div>
+          <div id="schListBox"></div>
+          <div id="schCalBox" class="hidden">
+            <div class="wd small"><span class="sun">일</span><span>월</span><span>화</span><span>수</span><span>목</span><span>금</span><span class="sat">토</span></div>
+            <div class="cal-grid mini" id="schGrid"></div>
+            <div class="day-box">
+              <div class="day-head"><b id="schDayTitle"></b><span id="schDaySub"></span></div>
+              <div id="schDayItems"></div>
+            </div>
           </div>
         </section>
 
@@ -739,6 +766,9 @@
     var activeTab = 'list';
     var activeFilter = 'all';
     var selectedCalDate = '';
+    var schMode = 'list';
+    var schSelDate = '';
+    var schShowPast = false;
     var rowRegistry = [];
     var editingItem = null;
     var deleteArmed = false;
@@ -830,6 +860,19 @@
         if (as && bs) return timeKey(a.time).localeCompare(timeKey(b.time));
         return 0;
       });
+    }
+    // 돈이 오간 내역(지출·수입·이체)만 / 일정만
+    function moneyItems() {
+      var items = (appData && appData.items) || [];
+      var out = [];
+      for (var i = 0; i < items.length; i++) if (items[i].type !== '일정') out.push(items[i]);
+      return out;
+    }
+    function scheduleItems() {
+      var items = (appData && appData.items) || [];
+      var out = [];
+      for (var i = 0; i < items.length; i++) if (items[i].type === '일정') out.push(items[i]);
+      return out;
     }
 
     /* ---------- 공유받은 내용 (카톡 → 공유 → 내 비서) ---------- */
@@ -1199,17 +1242,21 @@
       if (m > 12) { y += 1; m = 1; }
       document.getElementById('monthLabel').innerText = y + '년 ' + m + '월';
       showPast = false;
+      schShowPast = false;
+      schSelDate = '';
       fetchMonthData(y + '-' + pad2(m));
     }
 
     function goCurrentMonth() {
       showPast = false;
+      schShowPast = false;
+      schSelDate = '';
       fetchMonthData('');
     }
 
     function switchTab(tab) {
       activeTab = tab;
-      var tabs = ['list', 'calendar', 'stats', 'debt'];
+      var tabs = ['list', 'schedule', 'stats', 'debt'];
       for (var i = 0; i < tabs.length; i++) {
         document.getElementById('tabbtn-' + tabs[i]).className = (tabs[i] === tab) ? 'on' : '';
         document.getElementById('view-' + tabs[i]).className = (tabs[i] === tab) ? 'view' : 'view hidden';
@@ -1219,18 +1266,26 @@
       if (tab === 'stats') fetchStats();
     }
 
+    // 내역 탭: 전체 · 지출 · 수입 · 캘린더
     function setFilter(f) {
       activeFilter = f;
-      var fs = ['all', 'expense', 'income', 'schedule'];
+      var fs = ['all', 'expense', 'income', 'calendar'];
       for (var i = 0; i < fs.length; i++) {
         document.getElementById('chip-' + fs[i]).className = (fs[i] === f) ? 'chip on' : 'chip';
       }
-      renderTimeline();
+      renderList();
+    }
+
+    // 일정 탭: 일정 목록 · 달력
+    function setSchMode(m) {
+      schMode = m;
+      renderSchedule();
     }
 
     function renderAll() {
       if (!appData) return;
       if (!selectedCalDate || selectedCalDate.indexOf(currentYm) !== 0) selectedCalDate = pickDefaultDate();
+      if (schSelDate && schSelDate.indexOf(currentYm) !== 0) schSelDate = '';
       rowRegistry = [];
       document.getElementById('monthLabel').innerText = currentYm.slice(0, 4) + '년 ' + Number(currentYm.slice(5, 7)) + '월';
       // 알림은 이번 달 데이터에만 들어 있음 (다른 달을 볼 때는 마지막 알림 유지)
@@ -1241,8 +1296,8 @@
       // 보유 잔액은 어느 달을 보든 지금 기준
       if (appData.cash) lastCash = appData.cash;
       renderHero();
-      if (activeTab === 'list') renderTimeline();
-      if (activeTab === 'calendar') renderCalendar();
+      if (activeTab === 'list') renderList();
+      if (activeTab === 'schedule') renderSchedule();
       if (activeTab === 'stats') renderStats();
       if (activeTab === 'debt') renderDebt();
     }
@@ -1329,8 +1384,8 @@
       return h;
     }
 
-    // timelineMode: true = 일정 칩 전용 타임라인 / false = 다른 내역과 같은 틀
-    function rowHtml(item, timelineMode) {
+    // 일정은 타임라인 모양, 지출·수입·이체는 아이콘 + 금액 모양
+    function rowHtml(item) {
       var idx = rowRegistry.length;
       rowRegistry.push(item);
 
@@ -1338,21 +1393,10 @@
         var meta = scheduleMetaHtml(item);
         var titleHtml = '<div class="sch-title">' + esc(item.label || item.title) + '</div>';
         var metaBlock = meta ? '<div class="sch-metas">' + meta + '</div>' : '';
-
-        if (timelineMode) {
-          return '<button type="button" class="sch-row" onclick="openEditModal(' + idx + ')">' +
-                   '<div class="sch-time"><span class="st-t tnum">' + esc(item.time || '종일') + '</span>' + ddayHtml(item.date) + '</div>' +
-                   '<div class="sch-line"></div>' +
-                   '<div class="sch-card">' + titleHtml + metaBlock + '</div>' +
-                 '</button>';
-        }
-
-        return '<button type="button" class="row" onclick="openEditModal(' + idx + ')">' +
-                 '<div class="row-left sch-left">' +
-                   '<div class="time-ico tnum">' + esc(item.time || '종일') + '</div>' +
-                   '<div class="sch-body">' + titleHtml + metaBlock + '</div>' +
-                 '</div>' +
-                 '<span class="dday-side">' + ddayHtml(item.date) + '</span>' +
+        return '<button type="button" class="sch-row" onclick="openEditModal(' + idx + ')">' +
+                 '<div class="sch-time"><span class="st-t tnum">' + esc(item.time || '종일') + '</span>' + ddayHtml(item.date) + '</div>' +
+                 '<div class="sch-line"></div>' +
+                 '<div class="sch-card">' + titleHtml + metaBlock + '</div>' +
                '</button>';
       }
 
@@ -1380,89 +1424,107 @@
              '</button>';
     }
 
-    /* ---------- 내역 ---------- */
-    function renderTimeline() {
-      var box = document.getElementById('timeline');
-      var items = appData.items || [];
+    // 날짜별로 묶은 목록 HTML
+    // opts: collapse(이번 달이면 지난 날짜 접기), showPast, toggle(접기 버튼 함수), noun('내역'/'일정'), money(날짜별 합계), hint
+    function groupedHtml(list, opts) {
+      list = sortItems(list);
+      var groups = {};
+      var order = [];
+      for (var j = 0; j < list.length; j++) {
+        var f = list[j];
+        if (!groups[f.date]) { groups[f.date] = []; order.push(f.date); }
+        groups[f.date].push(f);
+      }
+
+      var today = todayStr();
+      var collapse = !!opts.collapse && (currentYm === today.slice(0, 7));
+      var pastCount = 0;
+      if (collapse) {
+        for (var pc = 0; pc < order.length; pc++) {
+          if (order[pc] < today) pastCount += groups[order[pc]].length;
+        }
+      }
+
+      var html = opts.hint ? '<div class="hint">' + opts.hint + '</div>' : '';
+      if (pastCount > 0) {
+        html += '<button type="button" class="past-btn" onclick="' + opts.toggle + '">' +
+                (opts.showPast ? '지난 ' + opts.noun + ' 접기 ⌃' : '지난 ' + opts.noun + ' ' + pastCount + '건 보기 ⌄') + '</button>';
+      }
+      var shown = 0;
+      for (var g = 0; g < order.length; g++) {
+        var d = order[g];
+        if (collapse && !opts.showPast && d < today) continue;
+        var items = groups[d];
+        var sumTxt = '';
+        if (opts.money) {
+          var gExp = 0, gInc = 0;
+          for (var s = 0; s < items.length; s++) {
+            if (items[s].type === '지출') gExp += Number(items[s].amount) || 0;
+            if (items[s].type === '수입') gInc += Number(items[s].amount) || 0;
+          }
+          var sums = [];
+          if (gExp > 0) sums.push('-' + won(gExp));
+          if (gInc > 0) sums.push('+' + won(gInc));
+          sumTxt = sums.join(' · ');
+        } else {
+          sumTxt = items.length + '건';
+        }
+        html += '<div class="group"><div class="group-head"><span class="group-date">' + esc(dateLabel(d)) + (d === today ? '<span class="today-tag">오늘</span>' : '') + '</span><span class="group-sum tnum">' + esc(sumTxt) + '</span></div>';
+        for (var k = 0; k < items.length; k++) html += rowHtml(items[k]);
+        html += '</div>';
+        shown++;
+      }
+      if (shown === 0 && pastCount > 0) {
+        html += '<div class="past-empty">오늘 이후 ' + opts.noun + '이 없어요</div>';
+      }
+      return html;
+    }
+
+    /* ---------- 내역 (돈이 오간 것만) ---------- */
+    function renderList() {
+      var isCal = activeFilter === 'calendar';
+      $('timeline').className = isCal ? 'hidden' : '';
+      $('moneyCal').className = isCal ? '' : 'hidden';
+      if (isCal) {
+        renderMoneyCalendar();
+        return;
+      }
+
+      var box = $('timeline');
+      var items = moneyItems();
       var filtered = [];
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
         if (activeFilter === 'expense' && it.type !== '지출') continue;
         if (activeFilter === 'income' && it.type !== '수입') continue;
-        if (activeFilter === 'schedule' && it.type !== '일정') continue;
         filtered.push(it);
       }
       if (filtered.length === 0) {
         box.innerHTML = '<div class="empty">기록된 내역이 없어요<small>아래 입력창에 편하게 적어보세요</small></div>';
         return;
       }
-      filtered = sortItems(filtered);
-      var timelineMode = (activeFilter === 'schedule');
-
-      var groups = {};
-      var order = [];
-      for (var j = 0; j < filtered.length; j++) {
-        var f = filtered[j];
-        if (!groups[f.date]) { groups[f.date] = []; order.push(f.date); }
-        groups[f.date].push(f);
-      }
-
-      var today = todayStr();
-      var collapsePast = (currentYm === today.slice(0, 7));
-      var pastCount = 0;
-      if (collapsePast) {
-        for (var pc = 0; pc < order.length; pc++) {
-          if (order[pc] < today) pastCount += groups[order[pc]].length;
-        }
-      }
-
-      var html = '<div class="hint">내역을 누르면 수정·삭제할 수 있어요</div>';
-      if (pastCount > 0) {
-        html += '<button type="button" class="past-btn" onclick="togglePast()">' +
-                (showPast ? '지난 내역 접기 ⌃' : '지난 내역 ' + pastCount + '건 보기 ⌄') + '</button>';
-      }
-      var shown = 0;
-      for (var g = 0; g < order.length; g++) {
-        var d = order[g];
-        if (collapsePast && !showPast && d < today) continue;
-        var list = groups[d];
-        var gExp = 0, gInc = 0;
-        for (var s = 0; s < list.length; s++) {
-          if (list[s].type === '지출') gExp += Number(list[s].amount) || 0;
-          if (list[s].type === '수입') gInc += Number(list[s].amount) || 0;
-        }
-        var sums = [];
-        if (gExp > 0) sums.push('-' + won(gExp));
-        if (gInc > 0) sums.push('+' + won(gInc));
-
-        html += '<div class="group"><div class="group-head"><span class="group-date">' + esc(dateLabel(d)) + (d === today ? '<span class="today-tag">오늘</span>' : '') + '</span><span class="group-sum tnum">' + esc(sums.join(' · ')) + '</span></div>';
-        for (var k = 0; k < list.length; k++) html += rowHtml(list[k], timelineMode);
-        html += '</div>';
-        shown++;
-      }
-      if (shown === 0 && pastCount > 0) {
-        html += '<div class="past-empty">오늘 이후 내역이 없어요</div>';
-      }
-      box.innerHTML = html;
+      box.innerHTML = groupedHtml(filtered, {
+        collapse: true, showPast: showPast, toggle: 'togglePast()', noun: '내역', money: true,
+        hint: '내역을 누르면 수정·삭제할 수 있어요'
+      });
     }
 
     function togglePast() {
       showPast = !showPast;
-      renderTimeline();
+      renderList();
     }
 
-    /* ---------- 캘린더 ---------- */
-    function renderCalendar() {
+    // 내역 → 캘린더: 날짜별 수입·지출 금액 (일정은 표시 안 함)
+    function renderMoneyCalendar() {
       var y = Number(currentYm.slice(0, 4));
       var m = Number(currentYm.slice(5, 7));
-      var items = appData.items || [];
+      var items = moneyItems();
       var map = {};
       for (var i = 0; i < items.length; i++) {
         var it = items[i];
-        if (!map[it.date]) map[it.date] = { exp: 0, inc: 0, sch: false };
+        if (!map[it.date]) map[it.date] = { exp: 0, inc: 0 };
         if (it.type === '지출') map[it.date].exp += Number(it.amount) || 0;
         if (it.type === '수입') map[it.date].inc += Number(it.amount) || 0;
-        if (it.type === '일정') map[it.date].sch = true;
       }
 
       var first = new Date(y, m - 1, 1).getDay();
@@ -1478,12 +1540,11 @@
         if (ds === selectedCalDate) cls += ' sel';
         html += '<button type="button" class="' + cls + '" onclick="selectCalDate(\'' + ds + '\')">' +
                   '<span class="num tnum">' + d + '</span>' +
-                  (info && info.sch ? '<span class="sch"></span>' : '') +
                   (info && info.inc > 0 ? '<span class="c-inc tnum">+' + calAmt(info.inc) + '</span>' : '') +
                   (info && info.exp > 0 ? '<span class="c-exp tnum">-' + calAmt(info.exp) + '</span>' : '') +
                 '</button>';
       }
-      document.getElementById('calGrid').innerHTML = html;
+      $('calGrid').innerHTML = html;
 
       var dayList = [];
       for (var q = 0; q < items.length; q++) {
@@ -1494,22 +1555,109 @@
       for (var w = 0; w < dayList.length; w++) {
         if (dayList[w].type === '지출') dExp += Number(dayList[w].amount) || 0;
       }
-      document.getElementById('dayTitle').innerText = dateLabel(selectedCalDate);
-      document.getElementById('daySub').innerText = dExp > 0 ? ('지출 -' + won(dExp)) : (dayList.length + '건');
+      $('dayTitle').innerText = dateLabel(selectedCalDate);
+      $('daySub').innerText = dExp > 0 ? ('지출 -' + won(dExp)) : (dayList.length + '건');
 
-      var listEl = document.getElementById('dayItems');
+      var listEl = $('dayItems');
       if (dayList.length === 0) {
-        listEl.innerHTML = '<div class="empty" style="padding:24px 0;">이 날은 등록된 내역이 없어요</div>';
+        listEl.innerHTML = '<div class="empty" style="padding:24px 0;">이 날은 기록된 내역이 없어요</div>';
       } else {
         var h = '';
-        for (var r = 0; r < dayList.length; r++) h += rowHtml(dayList[r], false);
+        for (var r = 0; r < dayList.length; r++) h += rowHtml(dayList[r]);
         listEl.innerHTML = h;
       }
     }
 
     function selectCalDate(ds) {
       selectedCalDate = ds;
-      renderCalendar();
+      renderMoneyCalendar();
+    }
+
+    /* ---------- 일정 ---------- */
+    function renderSchedule() {
+      $('schchip-list').className = schMode === 'list' ? 'chip on' : 'chip';
+      $('schchip-cal').className = schMode === 'cal' ? 'chip on' : 'chip';
+      $('schListBox').className = schMode === 'list' ? '' : 'hidden';
+      $('schCalBox').className = schMode === 'cal' ? '' : 'hidden';
+      if (schMode === 'cal') {
+        renderSchCalendar();
+        return;
+      }
+
+      var list = scheduleItems();
+      var box = $('schListBox');
+      if (list.length === 0) {
+        box.innerHTML = '<div class="empty">등록된 일정이 없어요<small>아래 입력창에 "토요일 7시 홍대 약속"처럼 적어 보세요</small></div>';
+        return;
+      }
+      box.innerHTML = groupedHtml(list, {
+        collapse: true, showPast: schShowPast, toggle: 'toggleSchPast()', noun: '일정', money: false,
+        hint: '일정을 누르면 수정·삭제할 수 있어요'
+      });
+    }
+
+    function toggleSchPast() {
+      schShowPast = !schShowPast;
+      renderSchedule();
+    }
+
+    // 일정 → 달력: 금액 없이 작은 달력 + 아래 일정 목록
+    function renderSchCalendar() {
+      var y = Number(currentYm.slice(0, 4));
+      var m = Number(currentYm.slice(5, 7));
+      var list = scheduleItems();
+      var count = {};
+      for (var i = 0; i < list.length; i++) count[list[i].date] = (count[list[i].date] || 0) + 1;
+
+      var first = new Date(y, m - 1, 1).getDay();
+      var days = new Date(y, m, 0).getDate();
+      var today = todayStr();
+      var html = '';
+      for (var b = 0; b < first; b++) html += '<div></div>';
+      for (var d = 1; d <= days; d++) {
+        var ds = currentYm + '-' + pad2(d);
+        var n = Math.min(count[ds] || 0, 3);
+        var cls = 'cell';
+        if (ds === today) cls += ' today';
+        if (ds === schSelDate) cls += ' sel';
+        var dots = '';
+        for (var k = 0; k < n; k++) dots += '<i></i>';
+        html += '<button type="button" class="' + cls + '" onclick="selectSchDate(\'' + ds + '\')">' +
+                  '<span class="num tnum">' + d + '</span>' +
+                  '<span class="s-dots">' + dots + '</span>' +
+                '</button>';
+      }
+      $('schGrid').innerHTML = html;
+
+      var listEl = $('schDayItems');
+      if (schSelDate) {
+        var dayList = [];
+        for (var q = 0; q < list.length; q++) if (list[q].date === schSelDate) dayList.push(list[q]);
+        dayList = sortItems(dayList);
+        $('schDayTitle').innerText = dateLabel(schSelDate);
+        $('schDaySub').innerHTML = '<button type="button" class="link-btn" onclick="selectSchDate(\'\')">이번 달 전체</button>';
+        if (dayList.length === 0) {
+          listEl.innerHTML = '<div class="empty" style="padding:24px 0;">이 날은 일정이 없어요</div>';
+        } else {
+          var h = '';
+          for (var r = 0; r < dayList.length; r++) h += rowHtml(dayList[r]);
+          listEl.innerHTML = h;
+        }
+      } else {
+        $('schDayTitle').innerText = m + '월 일정';
+        $('schDaySub').innerText = list.length + '건';
+        if (list.length === 0) {
+          listEl.innerHTML = '<div class="empty" style="padding:24px 0;">이번 달은 일정이 없어요</div>';
+        } else {
+          listEl.innerHTML = groupedHtml(list, { collapse: false, noun: '일정', money: false });
+        }
+      }
+    }
+
+    // 같은 날을 다시 누르면 선택이 풀리고 이번 달 전체 일정이 보임
+    function selectSchDate(ds) {
+      schSelDate = (ds && ds !== schSelDate) ? ds : '';
+      renderSchCalendar();
     }
 
     /* ---------- 통계 (월별 / 연도별) ---------- */
