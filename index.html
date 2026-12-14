@@ -599,7 +599,7 @@
       </div>
       <div class="fg hidden" id="editPeopleGroup">
         <label class="fl">참여자</label>
-        <input type="text" id="editPeople" class="fc" placeholder="예: 멍냥, 효늬" autocomplete="off">
+        <input type="text" id="editPeople" class="fc" placeholder="예: 민수, 지영" autocomplete="off">
       </div>
       <div class="fg" id="editAmountGroup">
         <label class="fl">금액 (원)</label>
@@ -826,7 +826,7 @@
     function $(id) { return document.getElementById(id); }
     function pad2(n) { return (n < 10 ? '0' : '') + n; }
     function won(n) { return Number(n || 0).toLocaleString('ko-KR') + '원'; }
-    // 캘린더 칸 금액: 100만 원 이상은 만 원 단위로 줄여서 (예: 2,544,900 → 254만)
+    // 캘린더 칸 금액: 100만 원 이상은 만 원 단위로 줄여서 (예: 2,500,000 → 250만)
     function calAmt(n) {
       n = Number(n) || 0;
       if (n >= 1000000) return Math.round(n / 10000).toLocaleString('ko-KR') + '만';
