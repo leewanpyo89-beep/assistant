@@ -238,14 +238,35 @@ function alertDenied_(kind) {
   } catch (err) {}
 }
 
+// 스크립트 속성에 SECRET_TOKEN이 없으면 모든 요청이 막히므로 바로 메일로 알림 (1시간에 최대 1통)
+function alertNotConfigured_() {
+  try {
+    const cache = CacheService.getScriptCache();
+    if (cache.get('noconf_alert')) return;
+    cache.put('noconf_alert', '1', 3600);
+    const to = Session.getEffectiveUser().getEmail();
+    if (!to) return;
+    MailApp.sendEmail(
+      to,
+      '[내 통합 비서] 서버에 토큰 설정이 없어 모든 요청이 막히고 있어요',
+      nowStr_() + ' 기준으로 스크립트 속성에 SECRET_TOKEN이 없어요.\n' +
+      '이 상태에서는 폰 앱과 매크로드로이드(결제 문자)의 요청이 모두 막혀 기록되지 않아요.\n\n' +
+      '고치는 방법: 시트 → 확장 프로그램 → Apps Script → 프로젝트 설정(톱니바퀴) → 맨 아래 스크립트 속성에\n' +
+      'SECRET_TOKEN(폰 앱에 넣은 토큰)과 GEMINI_API_KEY를 넣고 저장하세요. 다시 배포할 필요는 없어요.\n' +
+      '막혀서 기록되지 않은 결제 문자는 시트의 [수신로그] 탭에서 "차단: 서버 토큰 설정 없음"으로 찾을 수 있어요.'
+    );
+  } catch (err) {}
+}
+
 // ============================================================
 // 웹 진입점
 // ============================================================
 function doGet(e) {
+  if (!SECRET_TOKEN) alertNotConfigured_();
   const ok = isAuthorized_(e, null);
   logAccess_('GET', ok, e, null);
   if (!ok) {
-    alertDenied_('GET');
+    if (SECRET_TOKEN) alertDenied_('GET');
     // HtmlService 화면을 주면 그 화면에서 google.script.run으로 서버 함수를 토큰 없이 부를 수 있으므로 일반 텍스트로만 응답
     return ContentService.createTextOutput('접근 불가');
   }
@@ -265,6 +286,14 @@ function doPost(e) {
       try {
         parsedJson = JSON.parse(rawContents);
       } catch (err) {}
+    }
+
+    // 스크립트 속성에 토큰이 없으면 '토큰 불일치'와 구분해서 알려 줌 (앱 안내 문구 + 메일)
+    if (!SECRET_TOKEN) {
+      logAccess_('POST', false, e, parsedJson);
+      alertNotConfigured_();
+      writeLog_(paramStr, rawContents, '차단: 서버 토큰 설정 없음');
+      return jsonOut_({ status: 'forbidden', reason: 'not_configured' });
     }
 
     if (!isAuthorized_(e, parsedJson)) {

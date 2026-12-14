@@ -976,6 +976,11 @@
         var j = null;
         try { j = JSON.parse(t); } catch (e) {}
         if (!j) throw new Error('서버 응답을 읽을 수 없어요. 주소를 확인해 주세요.');
+        if (j.status === 'forbidden' && j.reason === 'not_configured') {
+          // 폰의 토큰 문제가 아니라 서버(Apps Script 스크립트 속성)에 토큰 설정이 비어 있는 경우
+          openSetup('서버에 토큰 설정이 없어요. Apps Script → 프로젝트 설정 → 스크립트 속성에 SECRET_TOKEN을 넣어 주세요. (폰의 토큰은 그대로 두세요)');
+          throw new Error('서버에 토큰 설정이 없어요');
+        }
         if (j.status === 'forbidden') {
           openSetup('토큰이 맞지 않아요. 다시 확인해 주세요.');
           throw new Error('토큰이 맞지 않아요');
