@@ -586,6 +586,60 @@ function parseAiJson_(text) {
   return JSON.parse(t.trim());
 }
 
+// ---------- 일정 날짜·시간 옮기기 ----------
+// 종일 일정: 종일 그대로 날짜만 옮김 (여러 날 일정은 기간 유지, 날짜가 같으면 건드리지 않음)
+// 시간 일정: 새 시간이 없거나 형식이 틀리면 기존 시각을 그대로 두고 날짜만 옮김
+function moveEventDateTime_(ev, dateStr, timeStr) {
+  if (!isValidDate_(dateStr)) return;
+  if (ev.isAllDayEvent()) {
+    const dayMs = 24 * 60 * 60 * 1000;
+    const oldStart = ev.getAllDayStartDate();
+    if (Utilities.formatDate(oldStart, 'Asia/Seoul', 'yyyy-MM-dd') === dateStr) return;
+    const days = Math.max(1, Math.round((ev.getAllDayEndDate().getTime() - oldStart.getTime()) / dayMs));
+    const newStart = new Date(dateStr + 'T00:00:00+09:00');
+    if (days === 1) {
+      ev.setAllDayDate(newStart);
+    } else {
+      ev.setAllDayDates(newStart, new Date(newStart.getTime() + days * dayMs));
+      // 끝 날짜를 포함/제외 어느 쪽으로 처리하든 원래 기간(일수)이 유지되도록 한 번 더 확인해 바로잡음
+      const got = Math.round((ev.getAllDayEndDate().getTime() - ev.getAllDayStartDate().getTime()) / dayMs);
+      if (got !== days) {
+        ev.setAllDayDates(newStart, new Date(newStart.getTime() + (2 * days - got) * dayMs));
+      }
+    }
+    return;
+  }
+  const oldStart = ev.getStartTime();
+  const time = isValidTime_(timeStr) ? timeStr : Utilities.formatDate(oldStart, 'Asia/Seoul', 'HH:mm');
+  const durationMs = Math.max(ev.getEndTime().getTime() - oldStart.getTime(), 60 * 60 * 1000);
+  const newStart = new Date(dateStr + 'T' + time + ':00+09:00');
+  ev.setTime(newStart, new Date(newStart.getTime() + durationMs));
+}
+
+// ---------- 가계부 행 확인 ----------
+// 화면이 보낸 행 번호가 지금도 같은 내역(날짜·내용)인지 확인하고, 그사이 행이 밀렸으면 같은 내역을 다시 찾음
+// 같은 날짜·내용이 여러 줄이거나 없으면 -1 (엉뚱한 줄을 고치거나 지우지 않도록)
+function resolveLedgerRow_(sheet, rowIndex, expDate, expTitle) {
+  const lastRow = sheet.getLastRow();
+  const rowIdx = Number(rowIndex);
+  const hasKey = isValidDate_(expDate) && typeof expTitle === 'string';
+  const key = hasKey ? expTitle.trim() : '';
+  const matches = r => normalizeDateStr(r[0]) === expDate && String(r[3] || '').trim() === key;
+
+  if (rowIdx >= 2 && rowIdx <= lastRow) {
+    if (!hasKey) return rowIdx;
+    if (matches(sheet.getRange(rowIdx, 1, 1, 4).getValues()[0])) return rowIdx;
+  }
+  if (!hasKey || lastRow < 2) return -1;
+
+  const data = sheet.getRange(2, 1, lastRow - 1, 4).getValues();
+  const found = [];
+  for (let i = 0; i < data.length; i++) {
+    if (matches(data[i])) found.push(i + 2);
+  }
+  return found.length === 1 ? found[0] : -1;
+}
+
 // ---------- 웹 화면 수정 ----------
 function updateItemFromWeb(payload, targetMonth) {
   const calendar = CalendarApp.getDefaultCalendar();
@@ -605,19 +659,14 @@ function updateItemFromWeb(payload, targetMonth) {
     if (!payload.title) throw new Error('제목을 입력해 주세요.');
 
     ev.setTitle(payload.title);
-    if (isValidDate_(payload.date) && isValidTime_(payload.time) && !ev.isAllDayEvent()) {
-      const durationMs = Math.max(ev.getEndTime().getTime() - ev.getStartTime().getTime(), 60 * 60 * 1000);
-      const newStart = new Date(payload.date + 'T' + payload.time + ':00+09:00');
-      const newEnd = new Date(newStart.getTime() + durationMs);
-      ev.setTime(newStart, newEnd);
-    }
+    moveEventDateTime_(ev, payload.date, payload.time);
     if (typeof payload.location === 'string') ev.setLocation(payload.location.trim());
     if (typeof payload.people === 'string') setEventPeople_(ev, payload.people.trim());
     return { status: 'ok', result: '일정이 수정되었습니다.', dashboard: getDashboardData(targetMonth) };
   } else {
-    const rowIdx = Number(payload.rowIndex);
-    if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
-      throw new Error('수정할 가계부 행을 찾을 수 없습니다.');
+    const rowIdx = resolveLedgerRow_(sheet, payload.rowIndex, payload.origDate, payload.origTitle);
+    if (rowIdx < 2) {
+      throw new Error('수정할 가계부 내역을 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.');
     }
     if (!isValidDate_(payload.date)) throw new Error('날짜 형식이 올바르지 않습니다.');
     sheet.getRange(rowIdx, 1, 1, 5).setValues([[
@@ -650,9 +699,9 @@ function deleteItemFromWeb(payload, targetMonth) {
     ev.deleteEvent();
     return { status: 'ok', result: '일정이 삭제되었습니다.', dashboard: getDashboardData(targetMonth) };
   } else {
-    const rowIdx = Number(payload.rowIndex);
-    if (!rowIdx || rowIdx < 2 || rowIdx > sheet.getLastRow()) {
-      throw new Error('삭제할 가계부 행을 찾을 수 없습니다.');
+    const rowIdx = resolveLedgerRow_(sheet, payload.rowIndex, payload.date, payload.title);
+    if (rowIdx < 2) {
+      throw new Error('삭제할 가계부 내역을 찾을 수 없어요. 새로고침한 뒤 다시 시도해 주세요.');
     }
     sheet.deleteRow(rowIdx);
     return { status: 'ok', result: '가계부 내역이 삭제되었습니다.', dashboard: getDashboardData(targetMonth) };
@@ -841,12 +890,7 @@ ${shareHint}
         const ev = findCalendarEventByDateAndTitle(calendar, item.orig_date || item.date, item.orig_title || item.title, false);
         if (ev) {
           if (item.title) ev.setTitle(item.title);
-          if (isValidDate_(item.date) && isValidTime_(item.time) && !ev.isAllDayEvent()) {
-            const durationMs = Math.max(ev.getEndTime().getTime() - ev.getStartTime().getTime(), 60 * 60 * 1000);
-            const newStart = new Date(`${item.date}T${item.time}:00+09:00`);
-            const newEnd = new Date(newStart.getTime() + durationMs);
-            ev.setTime(newStart, newEnd);
-          }
+          moveEventDateTime_(ev, item.date, item.time);
           const loc = String(item.location || '').trim();
           if (loc) ev.setLocation(loc);
           const ppl = String(item.people || '').trim();

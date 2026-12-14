@@ -771,6 +771,7 @@
     var schShowPast = false;
     var rowRegistry = [];
     var editingItem = null;
+    var editOrigCat = '';   // 수정 화면을 열 때의 카테고리 (안 바꿨으면 수입·지출 구분을 그대로 둠)
     var deleteArmed = false;
     var deleteTimer = null;
     var toastTimer = null;
@@ -1904,8 +1905,10 @@
         document.getElementById('editModalTitle').innerText = '일정 수정';
         document.getElementById('editTitleLabel').innerText = '일정 제목';
         document.getElementById('editTitle').value = item.label || item.title;
-        document.getElementById('editTimeGroup').className = 'fg';
-        document.getElementById('editTime').value = (item.time && item.time !== '종일') ? item.time : '09:00';
+        // 종일 일정은 시간을 바꿀 수 없으므로 시간 칸을 숨김 (날짜는 바꿀 수 있음)
+        var allDay = item.time === '종일';
+        document.getElementById('editTimeGroup').className = allDay ? 'fg hidden' : 'fg';
+        document.getElementById('editTime').value = allDay ? '' : (item.time || '09:00');
         document.getElementById('editCategoryGroup').className = 'fg hidden';
         document.getElementById('editAmountGroup').className = 'fg hidden';
         document.getElementById('editLocationGroup').className = 'fg';
@@ -1918,13 +1921,33 @@
         document.getElementById('editTitle').value = item.title;
         document.getElementById('editTimeGroup').className = 'fg hidden';
         document.getElementById('editCategoryGroup').className = 'fg';
-        document.getElementById('editCategory').value = item.type === '이체' ? '이체' : (item.category || '기타');
+        setEditCategory(item.type === '이체' ? '이체' : (item.category || '기타'));
         document.getElementById('editAmountGroup').className = 'fg';
         document.getElementById('editAmount').value = item.amount || 0;
         document.getElementById('editLocationGroup').className = 'fg hidden';
         document.getElementById('editPeopleGroup').className = 'fg hidden';
       }
       document.getElementById('editModal').className = 'backdrop open';
+    }
+
+    // 목록에 없는 카테고리(자동분류 규칙에서 직접 정한 것 등)도 지워지지 않도록 임시 선택지로 넣어 둠
+    function setEditCategory(val) {
+      var sel = document.getElementById('editCategory');
+      var extras = sel.querySelectorAll('option[data-extra]');
+      for (var i = 0; i < extras.length; i++) sel.removeChild(extras[i]);
+      var found = false;
+      for (var j = 0; j < sel.options.length; j++) {
+        if (sel.options[j].value === val) { found = true; break; }
+      }
+      if (!found && val) {
+        var op = document.createElement('option');
+        op.value = val;
+        op.textContent = val;
+        op.setAttribute('data-extra', '1');
+        sel.appendChild(op);
+      }
+      sel.value = val;
+      editOrigCat = sel.value;
     }
 
     function closeEditModal() {
@@ -1956,7 +1979,13 @@
       setBusy(true, '저장 중...');
       var isSch = editingItem.type === '일정';
       var newCat = document.getElementById('editCategory').value;
-      var newType = isSch ? '일정' : (newCat === '수입' ? '수입' : (newCat === '이체' ? '이체' : '지출'));
+      var newType;
+      if (isSch) newType = '일정';
+      else if (newCat === '수입') newType = '수입';
+      else if (newCat === '이체') newType = '이체';
+      // 카테고리를 안 바꿨으면 원래 구분 유지 (예: 카테고리가 '급여'인 수입이 지출로 바뀌지 않게)
+      else if (newCat === editOrigCat && (editingItem.type === '수입' || editingItem.type === '지출')) newType = editingItem.type;
+      else newType = '지출';
       var payload = {
         rowIndex: editingItem.rowIndex,
         eventId: editingItem.eventId,
@@ -2070,7 +2099,21 @@
         renderAll();
       } else {
         renderDebt();
+        // 부채·고정지출이 바뀌면 상단의 잔액 부족 경고도 달라지므로 대시보드를 조용히 다시 받음
+        refreshDashboardQuietly();
       }
+    }
+
+    function refreshDashboardQuietly() {
+      var ym = currentYm || '';
+      api('dashboard', { month: ym }).then(function(j) {
+        if (!j || !j.dashboard) return;
+        if ((currentYm || '') !== ym) return;   // 그사이 다른 달로 옮겼으면 덮어쓰지 않음
+        appData = j.dashboard;
+        currentYm = appData.selectedMonth || currentYm;
+        writeCache(currentYm, appData);
+        renderAll();
+      }).catch(function() {});
     }
 
     function debtCardHtml(d, i) {
