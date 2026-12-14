@@ -379,6 +379,7 @@ function handleApi_(req) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = '';
 
     if (req.action === 'dashboard') {
+      try { recoverBlockedSms_(); } catch (e) {}
       return jsonOut_({ status: 'ok', dashboard: getDashboardData(month) });
     }
     if (req.action === 'submit') {
@@ -2568,8 +2569,65 @@ function enqueuePending_(text, errMsg) {
   sh.appendRow([new Date(), text, 0, '대기', maskSecret_(errMsg).slice(0, 300)]);
 }
 
+// 2026-12-14 밤 스크립트 속성(SECRET_TOKEN)이 비어 있어 막혔던 결제 문자를 한 번만 다시 처리 (일회성 복구)
+// 그 시간대(23:00~다음 날 01:00)에 [수신로그]에 '차단'으로 남은 문자만 대상. 앱 요청(action)과 은행 알림은 제외
+function recoverBlockedSms_() {
+  const KEY = 'recover_blocked_20261214';
+  if (!SECRET_TOKEN) return;
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty(KEY)) return;
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(10000)) return;
+
+  const items = [];
+  try {
+    if (props.getProperty(KEY)) return;
+    props.setProperty(KEY, nowStr_());
+    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('수신로그');
+    if (!sh || sh.getLastRow() < 2) return;
+    const from = new Date('2026-12-14T23:00:00+09:00').getTime();
+    const to = new Date('2026-12-15T01:00:00+09:00').getTime();
+    const rows = sh.getRange(2, 1, sh.getLastRow() - 1, 4).getValues();
+    rows.forEach(r => {
+      const at = (r[0] instanceof Date) ? r[0] : new Date(String(r[0]).trim().replace(' ', 'T') + '+09:00');
+      const t = at.getTime();
+      if (!(t >= from && t <= to)) return;
+      if (String(r[3] || '').indexOf('차단') !== 0) return;
+      if (String(r[1] || '').indexOf('noti') !== -1) return;
+      const body = String(r[2] || '');
+      if (body.indexOf('"action"') !== -1) return;
+      // doPost와 같은 방식으로 본문에서 문자 내용을 꺼냄 (줄바꿈이 섞여 JSON으로 안 읽히는 경우 포함)
+      let raw = '';
+      try {
+        const j = JSON.parse(body);
+        raw = (j && (j.text || j.message)) || '';
+      } catch (e) {
+        raw = body.replace(/^\s*\{\s*"text"\s*:\s*"/i, '').replace(/"\s*\}\s*$/, '');
+      }
+      const text = stripMagic_(raw);
+      if (text) items.push({ at: at, text: text });
+    });
+  } finally {
+    lock.releaseLock();
+  }
+
+  items.forEach(x => {
+    try {
+      const result = processInputText(x.text, x.at, { fromSms: true });
+      writeLog_('(막혔던 문자 복구)', x.text, '복구 성공: ' + result);
+    } catch (err) {
+      const msg = String((err && err.message) ? err.message : err);
+      if (msg.indexOf('[AI실패]') === 0) {
+        try { getQueueSheet_().appendRow([x.at, x.text, 0, '대기', maskSecret_(msg).slice(0, 300)]); } catch (qErr) {}
+      }
+      writeLog_('(막혔던 문자 복구)', x.text, '복구 실패: ' + msg);
+    }
+  });
+}
+
 // 5분마다 자동 실행됨 (setupRetryTrigger 로 등록)
 function processPending() {
+  try { recoverBlockedSms_(); } catch (e) {}
   const cache = CacheService.getScriptCache();
   if (cache.get('pending_running')) return;
   cache.put('pending_running', '1', 300);
