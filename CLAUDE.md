@@ -39,6 +39,10 @@ Apps Script 백엔드 코드는 `apps-script/` 폴더에 두고, clasp로 Apps S
 | `update` / `delete` | 내역·일정 항목 수정/삭제 |
 | `stats` | 월/연 단위 통계 |
 | `budgetSave` | 카테고리별 예산 저장 |
+| `subs` | 구독·반복결제 목록 (`refresh: true`면 다시 계산). 응답 `subs`, `splits`(떼어낸 이름), `monthlyTotal` |
+| `subSave` | 구독 저장. `payload.op`: `status`(상태 바꾸기) · `edit`(직접 추가·수정, 자동으로 찾은 것은 카드·메모만) · `split`/`unsplit`(이름 떼어내기/다시 묶기) |
+| `subDelete` | 직접 넣은 구독 삭제 (자동으로 찾은 것은 "구독 아님"으로 표시) |
+| `subImport` | 카드 이용내역 파일에서 읽은 결제(`rows: [{date, name, amount}]`, `card`)를 보내 반복 결제 찾기 |
 | `advice` | 지출 조언 |
 | `debts` | 부채·고정지출·저축 목록 |
 | `debtSave` / `debtDelete` | 부채 저장/삭제 |
@@ -53,6 +57,7 @@ Apps Script 백엔드 코드는 `apps-script/` 폴더에 두고, clasp로 Apps S
 - `dash_<YYYY-MM>`, `dash_current`: 월별 대시보드 캐시
 - `stats_<mode>_<period>`: 통계 캐시
 - `debts_cache`, `advice_cache`: 부채·조언 캐시
+- `subs_cache`: 구독 목록 캐시
 
 ## 동작 방식 메모
 

@@ -240,6 +240,27 @@
     .bud-track div { height: 100%; border-radius: 999px; }
     .sub-total { font-size: 13px; font-weight: 700; color: #4E5968; }
     .bud-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 10px; margin-bottom: 6px; }
+    .sub-head-btns { display: flex; gap: 6px; }
+    .sub-group { font-size: 12.5px; font-weight: 700; color: #6B7684; margin: 14px 0 2px; }
+    .sub-chip { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; margin-left: 6px; vertical-align: 2px; color: #6B7684; background: #F1F5F9; }
+    .sub-chip.keep { color: #047857; background: #D1FAE5; }
+    .sub-chip.cand { color: #4338CA; background: #EEF2FF; }
+    .sub-chip.cancel { color: #B45309; background: #FEF3C7; }
+    .sub-right { flex-shrink: 0; text-align: right; }
+    .sub-prev { display: block; font-size: 11.5px; font-weight: 600; color: #8B95A1; margin-top: 2px; }
+    .sub-warn { color: #E11D48; font-weight: 700; }
+    .sub-more { width: 100%; padding: 10px 0 4px; font-size: 13px; font-weight: 600; color: #6B7684; }
+    .sub-info { background: #F7F8FA; border-radius: 14px; padding: 12px 14px; margin-bottom: 14px; font-size: 13.5px; color: #4E5968; line-height: 1.7; }
+    .sub-info b { color: #191F28; font-weight: 700; }
+    .sub-names-label { margin-top: 8px; font-size: 12.5px; font-weight: 600; color: #6B7684; }
+    .sub-names { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .name-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px; background: #fff; border: 1px solid #E2E8F0; font-size: 12.5px; font-weight: 600; color: #191F28; line-height: 1.3; }
+    .name-chip button { font-size: 12px; font-weight: 700; color: #4338CA; }
+    .name-chip button:disabled { opacity: 0.5; }
+    .st-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+    .st-btn { padding: 9px 12px; border-radius: 12px; background: #F2F4F6; font-size: 13.5px; font-weight: 600; color: #4E5968; }
+    .st-btn.on { background: #191F28; color: #fff; font-weight: 700; }
+    .st-btn:disabled { opacity: 0.5; }
 
     /* 하단 입력 */
     .dock { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: 100%; max-width: 430px; z-index: 30; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); background: rgba(255,255,255,0.88); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); border-top: 1px solid rgba(226,232,240,0.8); }
@@ -459,8 +480,9 @@
           </div>
 
           <div id="subBox" class="hidden">
-            <div class="sec-head"><b>구독·반복결제</b><span class="sub-total tnum" id="subTotal"></span></div>
-            <div class="sec-note">최근 몇 달 동안 매달 비슷한 금액이 나간 곳이에요</div>
+            <div class="sec-head"><b>구독·반복결제</b><div class="sub-head-btns"><button type="button" class="add-btn" onclick="openSubImport()">파일 올리기</button><button type="button" class="add-btn" onclick="openSubModal()">+ 추가</button></div></div>
+            <div class="sec-note">가계부에서 같은 곳에 일정한 주기로 나간 결제를 찾아요. 눌러서 유지·해지를 표시할 수 있어요.</div>
+            <div class="sub-total tnum" id="subTotal"></div>
             <div id="subList"></div>
           </div>
         </section>
@@ -729,6 +751,78 @@
   </div>
 
   <!-- 설정 시트 -->
+  <div class="backdrop" id="subModal" onclick="if(event.target===this) closeSubModal()">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2 id="subModalTitle">구독</h2>
+        <button type="button" class="x-btn" onclick="closeSubModal()" aria-label="닫기">✕</button>
+      </div>
+      <div id="subInfo" class="sub-info hidden"></div>
+      <div id="subStatusGroup" class="hidden">
+        <label class="fl">상태</label>
+        <div class="st-row" id="subStatusRow"></div>
+      </div>
+      <div id="subManualGroup">
+        <div class="fg">
+          <label class="fl">이름</label>
+          <input type="text" id="subName" class="fc" placeholder="예: 넷플릭스" autocomplete="off">
+        </div>
+        <div class="fg">
+          <label class="fl">금액 (원)</label>
+          <input type="number" inputmode="numeric" id="subAmount" class="fc" placeholder="0">
+        </div>
+        <div class="fg">
+          <label class="fl">주기</label>
+          <select id="subPeriod" class="fc">
+            <option value="매달">매달</option>
+            <option value="매년">매년</option>
+            <option value="매주">매주</option>
+          </select>
+        </div>
+        <div class="fg">
+          <label class="fl">마지막 결제일</label>
+          <input type="date" id="subLastDate" class="fc">
+        </div>
+      </div>
+      <div class="fg">
+        <label class="fl">결제 카드</label>
+        <input type="text" id="subCard" class="fc" placeholder="예: 신한카드" autocomplete="off">
+      </div>
+      <div class="fg">
+        <label class="fl">메모</label>
+        <input type="text" id="subMemo" class="fc" placeholder="예: 가족 공유, 3월에 해지" autocomplete="off">
+      </div>
+      <div class="btns">
+        <button type="button" class="btn-del" id="btnSubDelete" onclick="confirmDeleteSub()">삭제</button>
+        <button type="button" class="btn-save" id="btnSubSave" onclick="confirmSaveSub()">저장하기</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="backdrop" id="subImportModal" onclick="if(event.target===this) closeSubImport()">
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="sheet-head">
+        <h2>카드 이용내역 파일</h2>
+        <button type="button" class="x-btn" onclick="closeSubImport()" aria-label="닫기">✕</button>
+      </div>
+      <p class="setup-msg">카드사 앱·홈페이지에서 받은 이용내역 파일(엑셀 xlsx, CSV)을 올리면 가계부에 없는 결제까지 합쳐 반복 결제를 찾아요. 파일은 이 폰에서만 읽고, 날짜·가맹점·금액만 보내요.</p>
+      <div class="fg">
+        <label class="fl">파일</label>
+        <input type="file" id="subFile" class="fc" accept=".csv,.txt,.xls,.xlsx,.htm,.html" onchange="readSubFile()">
+      </div>
+      <div class="fg">
+        <label class="fl">결제 카드 (선택)</label>
+        <input type="text" id="subImportCard" class="fc" placeholder="예: 신한카드" autocomplete="off">
+      </div>
+      <div class="sub-info hidden" id="subImportInfo"></div>
+      <div class="btns">
+        <button type="button" class="btn-save" id="btnSubImport" onclick="confirmSubImport()" disabled>보내기</button>
+      </div>
+    </div>
+  </div>
+
   <div class="backdrop" id="setupModal" onclick="if(event.target===this) closeSetup()">
     <div class="sheet">
       <div class="grab"></div>
@@ -795,6 +889,13 @@
     var currentAlerts = [];
     var pendingShare = '';
     var lastCash = null;
+    var subsData = null;       // 구독 목록 { subs, splits, monthlyTotal }
+    var subRowList = [];       // 화면에 그린 순서의 구독 (눌렀을 때 찾기용)
+    var subShowAll = false;    // 해지 완료·구독 아님도 펼쳐 보기
+    var editingSub = null;
+    var subDelArmed = false;
+    var subDelTimer = null;
+    var subImportRows = [];
 
     var THEMES = ['navy', 'indigo', 'charcoal'];
     var currentTheme = 'navy';
@@ -1041,6 +1142,7 @@
     function refreshNow() {
       fetchMonthData(currentYm || '');
       fetchAdvice(false);
+      if (activeTab === 'stats') { fetchStats(); fetchSubs(true); }
     }
 
     function applyMutation(res) {
@@ -1269,7 +1371,7 @@
       }
       renderAll();
       if (tab === 'debt') fetchDebts();
-      if (tab === 'stats') fetchStats();
+      if (tab === 'stats') { fetchStats(); fetchSubs(false); }
     }
 
     // 내역 탭: 전체 · 지출 · 수입 · 캘린더
@@ -1810,7 +1912,6 @@
     function renderStatExtras() {
       if (statMode !== 'month' || !statData) {
         $('budgetBox').className = 'hidden';
-        $('subBox').className = 'hidden';
         return;
       }
 
@@ -1833,26 +1934,6 @@
       if (!bh) bh = '<div class="sec-note" style="margin:0 0 6px;">카테고리별 한도를 정해 두면 80%를 넘을 때 알려드려요. 오른쪽 위 "설정"을 눌러 보세요.</div>';
       $('budgetList').innerHTML = bh;
       $('budgetBox').className = '';
-
-      var subs = statData.subs || [];
-      if (!subs.length) {
-        $('subBox').className = 'hidden';
-        return;
-      }
-      var total = 0;
-      var sh = '';
-      for (var k = 0; k < subs.length; k++) {
-        var s = subs[k];
-        total += Number(s.amount) || 0;
-        sh += '<div class="row static-row">' +
-                '<div class="row-left">' + iconBadge(s.category) +
-                  '<div class="row-text"><div class="row-title">' + esc(s.name) + '</div>' +
-                  '<div class="row-sub">매달 ' + s.day + '일쯤 · ' + s.months + '달째' + (s.paidThisMonth ? ' · 이번 달 결제됨' : '') + '</div></div>' +
-                '</div><span class="row-amt tnum">-' + won(s.amount) + '</span></div>';
-      }
-      $('subList').innerHTML = sh;
-      $('subTotal').innerText = '매달 약 ' + won(total);
-      $('subBox').className = '';
     }
 
     /* 예산 설정 시트 */
@@ -2413,6 +2494,660 @@
         resetFixedDel();
         showToast('오류: ' + err.message);
       });
+    }
+
+    /* ---------- 구독·반복결제 (통계 탭) ---------- */
+    // 서버 action: subs(목록) · subSave(상태·수정·이름 떼어내기/다시 묶기) · subDelete(직접 넣은 것만) · subImport(카드 이용내역 파일)
+    var SUB_GROUPS = [
+      ['해지 예정', '해지 예정'],
+      ['후보', '확인이 필요한 후보'],
+      ['유지', '유지 중'],
+      ['해지 완료', '해지 완료'],
+      ['구독 아님', '구독 아님']
+    ];
+    var SUB_STATUS_CLASS = { '후보': 'cand', '유지': 'keep', '해지 예정': 'cancel', '해지 완료': 'done', '구독 아님': 'not' };
+
+    function readSubsCache() {
+      try { return JSON.parse(localStorage.getItem('subs_cache') || 'null'); } catch (e) { return null; }
+    }
+    function writeSubsCache(d) {
+      try { localStorage.setItem('subs_cache', JSON.stringify(d)); } catch (e) {}
+    }
+
+    function fetchSubs(force) {
+      if (!subsData) subsData = readSubsCache();
+      renderSubs();
+      api('subs', force ? { refresh: true } : {}).then(function(j) {
+        applySubsResult(j, true);
+      }).catch(function(err) {
+        if (!subsData) $('subList').innerHTML = '<div class="sec-note">구독 정보를 불러오지 못했어요. (' + esc(err.message) + ')</div>';
+      });
+    }
+
+    // 서버 응답(subs·splits·monthlyTotal)을 반영. quiet가 아니면 결과 문구를 토스트로 보여 줌
+    function applySubsResult(j, quiet) {
+      if (!j || !j.subs) return;
+      subsData = { subs: j.subs, splits: j.splits || [], monthlyTotal: Number(j.monthlyTotal) || 0 };
+      writeSubsCache(subsData);
+      if (!quiet && j.result) showToast(j.result);
+      renderSubs();
+      if (editingSub) {
+        var s = findSub(editingSub.id);
+        if (s) {
+          editingSub = s;
+          fillSubInfo();
+        } else {
+          closeSubModal();   // 이름을 떼어내서 더 이상 구독으로 안 잡히는 경우
+        }
+      }
+    }
+
+    function findSub(id) {
+      var a = (subsData && subsData.subs) || [];
+      for (var i = 0; i < a.length; i++) if (a[i].id === id) return a[i];
+      return null;
+    }
+
+    function fmtMd(d) {
+      if (!d || d.length < 10) return '';
+      return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10));
+    }
+
+    function subWhen(s) {
+      if (!s.nextDate) return '';
+      var md = Number(s.nextDate.slice(5, 7)) + '월 ' + Number(s.nextDate.slice(8, 10)) + '일';
+      if (s.daysLeft == null) return '다음 ' + md;
+      if (s.daysLeft < 0) return md + ' 예정이었어요';
+      if (s.daysLeft === 0) return '오늘 결제 예정';
+      return '다음 ' + md + ' (' + s.daysLeft + '일 뒤)';
+    }
+
+    function subRowHtml(s, idx) {
+      var parts = [s.period];
+      if (s.status === '해지 완료') {
+        parts.push(s.statusDate ? fmtMd(s.statusDate) + ' 해지' : '해지');
+      } else if (s.status !== '구독 아님') {
+        var w = subWhen(s);
+        if (w) parts.push(w);
+      }
+      if (s.card) parts.push(s.card);
+      var warn = s.repaid ? '<div class="row-sub sub-warn">해지로 표시한 뒤 ' + fmtMd(s.lastDate) + '에 또 결제됐어요</div>' : '';
+      var prev = s.prevAmount ? '<span class="sub-prev tnum">전 ' + won(s.prevAmount) + '</span>' : '';
+      return '<button type="button" class="row" onclick="openSubModal(' + idx + ')">' +
+               '<div class="row-left">' + iconBadge('구독') +
+                 '<div class="row-text"><div class="row-title">' + esc(s.name) +
+                   '<span class="sub-chip ' + (SUB_STATUS_CLASS[s.status] || '') + '">' + esc(s.status) + '</span></div>' +
+                 '<div class="row-sub">' + esc(parts.join(' · ')) + '</div>' + warn + '</div>' +
+               '</div>' +
+               '<div class="sub-right"><span class="row-amt tnum">' + won(s.amount) + '</span>' + prev + '</div>' +
+             '</button>';
+    }
+
+    function renderSubs() {
+      if (!$('subBox')) return;
+      $('subBox').className = '';
+      if (!subsData) {
+        $('subTotal').innerText = '';
+        $('subList').innerHTML = '<div class="sec-note">불러오는 중...</div>';
+        return;
+      }
+      var subs = subsData.subs || [];
+      subRowList = [];
+      var h = '';
+      var folded = 0;
+      var hasFoldable = false;
+      for (var g = 0; g < SUB_GROUPS.length; g++) {
+        var st = SUB_GROUPS[g][0];
+        var items = [];
+        for (var i = 0; i < subs.length; i++) if (subs[i].status === st) items.push(subs[i]);
+        if (!items.length) continue;
+        var foldable = (st === '해지 완료' || st === '구독 아님');
+        if (foldable) hasFoldable = true;
+        if (foldable && !subShowAll) { folded += items.length; continue; }
+        h += '<div class="sub-group">' + esc(SUB_GROUPS[g][1]) + ' ' + items.length + '</div>';
+        for (var k = 0; k < items.length; k++) {
+          subRowList.push(items[k]);
+          h += subRowHtml(items[k], subRowList.length - 1);
+        }
+      }
+      if (folded) h += '<button type="button" class="sub-more" onclick="toggleSubAll()">해지 완료·구독 아님 ' + folded + '개 보기</button>';
+      else if (subShowAll && hasFoldable) h += '<button type="button" class="sub-more" onclick="toggleSubAll()">접기</button>';
+      if (!subs.length) {
+        h = '<div class="sec-note" style="margin:6px 0 2px;">아직 찾은 반복 결제가 없어요. 카드 이용내역 파일을 올리거나 "+ 추가"로 직접 넣을 수 있어요.</div>';
+      }
+      var splits = subsData.splits || [];
+      if (splits.length) {
+        h += '<div class="sub-group">따로 떼어낸 이름</div><div class="sub-names">';
+        for (var j = 0; j < splits.length; j++) {
+          h += '<span class="name-chip">' + esc(splits[j].name) + '<button type="button" onclick="unsplitSub(' + j + ')">다시 묶기</button></span>';
+        }
+        h += '</div>';
+      }
+      $('subList').innerHTML = h;
+      $('subTotal').innerText = subsData.monthlyTotal ? '지금 내는 구독 매달 약 ' + won(subsData.monthlyTotal) : '';
+    }
+
+    function toggleSubAll() {
+      subShowAll = !subShowAll;
+      renderSubs();
+    }
+
+    // 구독을 바꾼 뒤: 목록 갱신 + 상단 알림(결제 예정·해지 후 결제)도 다시 받음
+    function afterSubChange(res) {
+      applySubsResult(res, false);
+      refreshDashboardQuietly();
+    }
+
+    /* 구독 시트 (보기·상태·수정, 직접 추가) */
+    function openSubModal(idx) {
+      var s = (typeof idx === 'number') ? subRowList[idx] : null;
+      editingSub = s;
+      resetSubDel();
+      var manual = !s || s.source === '직접';
+      $('subModalTitle').innerText = s ? s.name : '구독 직접 추가';
+      $('subManualGroup').className = manual ? '' : 'hidden';
+      $('subName').value = s ? s.name : '';
+      $('subAmount').value = s ? numStr(s.amount) : '';
+      $('subPeriod').value = s ? s.period : '매달';
+      $('subLastDate').value = s ? (s.lastDate || '') : todayStr();
+      $('subCard').value = s ? (s.card || '') : '';
+      $('subMemo').value = s ? (s.memo || '') : '';
+      $('btnSubDelete').style.display = (s && s.source === '직접') ? '' : 'none';
+      setSubBusy(false, '저장하기');
+      fillSubInfo();
+      $('subModal').className = 'backdrop open';
+    }
+
+    function closeSubModal() {
+      $('subModal').className = 'backdrop';
+      editingSub = null;
+      resetSubDel();
+    }
+
+    var subStatusOpts = [];
+    function fillSubInfo() {
+      var s = editingSub;
+      if (!s) {
+        $('subInfo').className = 'sub-info hidden';
+        $('subStatusGroup').className = 'hidden';
+        return;
+      }
+      $('subModalTitle').innerText = s.name;
+      var lines = [];
+      var amt = '<b class="tnum">' + won(s.amount) + '</b> · ' + esc(s.period);
+      if (s.prevAmount) amt += ' (전 ' + won(s.prevAmount) + (s.changedDate ? ', ' + fmtMd(s.changedDate) + '부터 바뀜' : '') + ')';
+      lines.push(amt);
+      if (s.lastDate) lines.push('마지막 결제 ' + esc(s.lastDate) + (s.count ? ' · 지금까지 ' + s.count + '번' : ''));
+      var w = subWhen(s);
+      if (w && s.status !== '해지 완료' && s.status !== '구독 아님') lines.push(esc(w));
+      lines.push(s.source === '직접' ? '직접 넣은 구독' : (s.source === '파일' ? '카드 이용내역 파일에서 찾음' : '가계부에서 자동으로 찾음'));
+      if (s.repaid) lines.push('<span class="sub-warn">해지로 표시한 뒤에도 결제됐어요. 해지가 됐는지 확인해 보세요.</span>');
+      var h = lines.join('<br>');
+      var names = s.names || [];
+      if (s.source !== '직접' && names.length > 1) {
+        h += '<div class="sub-names-label">함께 묶인 이름 · 다른 곳이면 떼어내세요</div><div class="sub-names">';
+        for (var i = 0; i < names.length; i++) {
+          h += '<span class="name-chip">' + esc(names[i]) + '<button type="button" onclick="splitSubName(' + i + ')">떼어내기</button></span>';
+        }
+        h += '</div>';
+      }
+      $('subInfo').innerHTML = h;
+      $('subInfo').className = 'sub-info';
+
+      subStatusOpts = s.source === '직접' ? ['유지', '해지 예정', '해지 완료'] : ['유지', '해지 예정', '해지 완료', '구독 아님'];
+      var sh = '';
+      for (var k = 0; k < subStatusOpts.length; k++) {
+        sh += '<button type="button" class="st-btn' + (s.status === subStatusOpts[k] ? ' on' : '') + '" onclick="setSubStatus(' + k + ')">' + subStatusOpts[k] + '</button>';
+      }
+      if (s.status === '후보') sh += '<div class="toggle-note" style="width:100%;">아직 확인 전인 후보예요. 쓰고 있으면 "유지", 구독이 아니면 "구독 아님"을 눌러 주세요.</div>';
+      $('subStatusRow').innerHTML = sh;
+      $('subStatusGroup').className = '';
+    }
+
+    function setSubBusy(busy, label) {
+      $('btnSubSave').disabled = busy;
+      $('btnSubDelete').disabled = busy;
+      var bs = $('subModal').querySelectorAll('.st-btn, .name-chip button');
+      for (var i = 0; i < bs.length; i++) bs[i].disabled = busy;
+      if (label) $('btnSubSave').innerText = label;
+    }
+
+    function setSubStatus(k) {
+      var s = editingSub;
+      var st = subStatusOpts[k];
+      if (!s || !st || s.status === st) return;
+      setSubBusy(true);
+      api('subSave', { payload: { op: 'status', id: s.id, status: st } }).then(function(res) {
+        setSubBusy(false, '저장하기');
+        afterSubChange(res);
+      }).catch(function(err) {
+        setSubBusy(false, '저장하기');
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    function splitSubName(i) {
+      var s = editingSub;
+      if (!s || !s.names || !s.names[i]) return;
+      setSubBusy(true);
+      api('subSave', { payload: { op: 'split', name: s.names[i] } }).then(function(res) {
+        setSubBusy(false, '저장하기');
+        afterSubChange(res);
+      }).catch(function(err) {
+        setSubBusy(false, '저장하기');
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    function unsplitSub(j) {
+      var sp = subsData && subsData.splits && subsData.splits[j];
+      if (!sp) return;
+      showToast('다시 묶는 중...');
+      api('subSave', { payload: { op: 'unsplit', key: sp.key } }).then(function(res) {
+        afterSubChange(res);
+      }).catch(function(err) {
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    function confirmSaveSub() {
+      var s = editingSub;
+      var manual = !s || s.source === '직접';
+      var payload = { op: 'edit', card: $('subCard').value.trim(), memo: $('subMemo').value.trim() };
+      if (s) payload.id = s.id;
+      if (manual) {
+        payload.name = $('subName').value.trim();
+        payload.amount = Number($('subAmount').value) || 0;
+        payload.period = $('subPeriod').value;
+        payload.lastDate = $('subLastDate').value;
+        if (!payload.name) { showToast('이름을 입력해 주세요'); return; }
+        if (payload.amount <= 0) { showToast('금액을 입력해 주세요'); return; }
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(payload.lastDate)) { showToast('마지막 결제일을 넣어 주세요'); return; }
+      }
+      setSubBusy(true, '저장 중...');
+      api('subSave', { payload: payload }).then(function(res) {
+        setSubBusy(false, '저장하기');
+        closeSubModal();
+        afterSubChange(res);
+      }).catch(function(err) {
+        setSubBusy(false, '저장하기');
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    function resetSubDel() {
+      subDelArmed = false;
+      clearTimeout(subDelTimer);
+      var b = $('btnSubDelete');
+      b.className = 'btn-del';
+      b.innerText = '삭제';
+    }
+
+    function confirmDeleteSub() {
+      var s = editingSub;
+      if (!s || s.source !== '직접') return;
+      if (!subDelArmed) {
+        subDelArmed = true;
+        var b = $('btnSubDelete');
+        b.className = 'btn-del armed';
+        b.innerText = '한 번 더 눌러 삭제';
+        clearTimeout(subDelTimer);
+        subDelTimer = setTimeout(resetSubDel, 3000);
+        return;
+      }
+      clearTimeout(subDelTimer);
+      setSubBusy(true);
+      $('btnSubDelete').innerText = '삭제 중...';
+      api('subDelete', { payload: { id: s.id } }).then(function(res) {
+        setSubBusy(false, '저장하기');
+        closeSubModal();
+        afterSubChange(res);
+      }).catch(function(err) {
+        setSubBusy(false, '저장하기');
+        resetSubDel();
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    /* 카드 이용내역 파일: 파일은 폰에서만 읽고 날짜·가맹점·금액만 서버로 보냄 */
+    function openSubImport() {
+      subImportRows = [];
+      $('subFile').value = '';
+      $('subImportCard').value = '';
+      $('subImportInfo').className = 'sub-info hidden';
+      $('btnSubImport').disabled = true;
+      $('btnSubImport').innerText = '보내기';
+      $('subImportModal').className = 'backdrop open';
+    }
+
+    function closeSubImport() {
+      $('subImportModal').className = 'backdrop';
+      subImportRows = [];
+    }
+
+    function showSubImportInfo(html) {
+      $('subImportInfo').innerHTML = html;
+      $('subImportInfo').className = 'sub-info';
+    }
+
+    function readSubFile() {
+      var f = $('subFile').files && $('subFile').files[0];
+      subImportRows = [];
+      $('btnSubImport').disabled = true;
+      if (!f) { $('subImportInfo').className = 'sub-info hidden'; return; }
+      if (!$('subImportCard').value.trim()) {
+        var m = f.name.match(/KB국민|국민|신한|삼성|현대|롯데|하나|우리|농협|NH|BC|비씨|씨티|카카오|토스/i);
+        if (m) $('subImportCard').value = m[0] + '카드';
+      }
+      showSubImportInfo('파일을 읽는 중...');
+      var fr = new FileReader();
+      fr.onload = function() {
+        parseCardFile(fr.result).then(function(r) {
+          subImportRows = r.rows;
+          var h = '결제 <b>' + r.rows.length + '건</b>을 찾았어요 (' + esc(r.from) + ' ~ ' + esc(r.to) + ')';
+          if (r.skipped) h += '<br>취소·0원 등 ' + r.skipped + '건은 뺐어요';
+          if (r.cut) h += '<br>너무 많아서 최근 ' + r.rows.length + '건만 보내요';
+          h += '<br><span style="font-size:12px;">읽은 칸: 날짜 "' + esc(r.cols.date) + '", 가맹점 "' + esc(r.cols.name) + '", 금액 "' + esc(r.cols.amount) + '"</span>';
+          showSubImportInfo(h);
+          $('btnSubImport').disabled = false;
+        }).catch(function(err) {
+          showSubImportInfo('<span class="sub-warn">' + esc(err.message) + '</span>');
+        });
+      };
+      fr.onerror = function() { showSubImportInfo('<span class="sub-warn">파일을 열 수 없어요.</span>'); };
+      fr.readAsArrayBuffer(f);
+    }
+
+    function confirmSubImport() {
+      if (!subImportRows.length) return;
+      var btn = $('btnSubImport');
+      btn.disabled = true;
+      btn.innerText = '보내는 중...';
+      api('subImport', { payload: { card: $('subImportCard').value.trim(), rows: subImportRows } }).then(function(res) {
+        closeSubImport();
+        afterSubChange(res);
+      }).catch(function(err) {
+        btn.disabled = false;
+        btn.innerText = '보내기';
+        showToast('오류: ' + err.message);
+      });
+    }
+
+    /* ----- 카드 이용내역 파일 읽기 (CSV · 엑셀 xlsx · 엑셀로 저장된 HTML 표) ----- */
+    var SUBF_DATE = [/이용\s*일/, /승인\s*일/, /거래\s*일/, /사용\s*일/, /매출\s*일/, /일자/, /날짜/, /일시/];
+    var SUBF_NAME = [/가맹점/, /이용\s*처/, /사용\s*처/, /이용하신\s*곳/, /상호/, /거래\s*처/, /이용\s*내역/, /내용/, /적요/];
+    var SUBF_AMT = [/이용\s*금액/, /승인\s*금액/, /매출\s*금액/, /거래\s*금액/, /사용\s*금액/, /결제\s*원금/, /결제\s*금액/, /금액/];
+    var SUBF_BAD_DATE = /예정|청구|취소|일시불/;
+    var SUBF_BAD_AMT = /예정|청구|수수료|할인|포인트|잔액|해외|외화|달러|USD|환율|이자|적립|취소/i;
+    var SUBF_MAX = 5000;
+
+    function parseCardFile(buf) {
+      var u8 = new Uint8Array(buf);
+      try {
+        if (u8[0] === 0x50 && u8[1] === 0x4B) return readXlsxTable(u8).then(tableToPayments);
+        if (u8[0] === 0xD0 && u8[1] === 0xCF) {
+          throw new Error('예전 엑셀(xls) 형식이라 읽을 수 없어요. 엑셀에서 "다른 이름으로 저장"으로 xlsx나 CSV로 바꿔서 올려 주세요.');
+        }
+        var text = decodeFileText(u8);
+        var table = /<table/i.test(text) ? htmlToTable(text) : csvToTable(text);
+        return Promise.resolve(tableToPayments(table));
+      } catch (e) {
+        return Promise.reject(e);
+      }
+    }
+
+    function decodeFileText(u8) {
+      var t = new TextDecoder('utf-8').decode(u8);
+      if (t.charCodeAt(0) === 0xFEFF) t = t.slice(1);
+      if (t.indexOf('�') !== -1) {
+        try { t = new TextDecoder('euc-kr').decode(u8); } catch (e) {}
+      }
+      return t;
+    }
+
+    function cellText(s) {
+      return String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
+    }
+
+    function htmlToTable(text) {
+      var doc = new DOMParser().parseFromString(text, 'text/html');
+      var trs = doc.querySelectorAll('tr');
+      var out = [];
+      for (var i = 0; i < trs.length; i++) {
+        var cs = trs[i].querySelectorAll('th, td');
+        var row = [];
+        for (var j = 0; j < cs.length; j++) row.push(cellText(cs[j].textContent));
+        out.push(row);
+      }
+      return out;
+    }
+
+    function csvToTable(text) {
+      var lines = text.split(/\r\n|\n|\r/).slice(0, 40);
+      var tabs = 0, commas = 0, semis = 0;
+      for (var i = 0; i < lines.length; i++) {
+        tabs += (lines[i].match(/\t/g) || []).length;
+        commas += (lines[i].match(/,/g) || []).length;
+        semis += (lines[i].match(/;/g) || []).length;
+      }
+      var sep = tabs >= commas && tabs >= semis ? '\t' : (commas >= semis ? ',' : ';');
+      var out = [];
+      var row = [];
+      var cur = '';
+      var q = false;
+      for (var p = 0; p < text.length; p++) {
+        var ch = text[p];
+        if (q) {
+          if (ch === '"') {
+            if (text[p + 1] === '"') { cur += '"'; p++; } else q = false;
+          } else cur += ch;
+        } else if (ch === '"') {
+          q = true;
+        } else if (ch === sep) {
+          row.push(cellText(cur)); cur = '';
+        } else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[p + 1] === '\n') p++;
+          row.push(cellText(cur)); cur = '';
+          out.push(row); row = [];
+        } else cur += ch;
+      }
+      if (cur || row.length) { row.push(cellText(cur)); out.push(row); }
+      return out;
+    }
+
+    // xlsx = zip 안의 XML. 첫 번째 시트만 읽음 (DecompressionStream이 있는 브라우저 필요)
+    function readXlsxTable(u8) {
+      var files = unzipEntries(u8);
+      var sheetName = files['xl/worksheets/sheet1.xml'] ? 'xl/worksheets/sheet1.xml' : '';
+      if (!sheetName) {
+        var names = Object.keys(files).filter(function(n) { return /^xl\/worksheets\/[^\/]+\.xml$/.test(n); }).sort();
+        sheetName = names[0] || '';
+      }
+      if (!sheetName) return Promise.reject(new Error('엑셀 파일에서 시트를 찾지 못했어요.'));
+      return Promise.all([inflateEntry(files['xl/sharedStrings.xml']), inflateEntry(files[sheetName])]).then(function(r) {
+        return sheetXmlToTable(r[1], r[0] ? sharedStringsOf(r[0]) : []);
+      });
+    }
+
+    function unzipEntries(u8) {
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var eocd = -1;
+      for (var i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) {
+        if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+      }
+      if (eocd < 0) throw new Error('엑셀 파일을 읽을 수 없어요.');
+      var count = dv.getUint16(eocd + 10, true);
+      var off = dv.getUint32(eocd + 16, true);
+      var dec = new TextDecoder('utf-8');
+      var out = {};
+      for (var n = 0; n < count && off + 46 <= u8.length; n++) {
+        if (dv.getUint32(off, true) !== 0x02014b50) break;
+        var method = dv.getUint16(off + 10, true);
+        var csize = dv.getUint32(off + 20, true);
+        var nameLen = dv.getUint16(off + 28, true);
+        var extraLen = dv.getUint16(off + 30, true);
+        var commLen = dv.getUint16(off + 32, true);
+        var local = dv.getUint32(off + 42, true);
+        var name = dec.decode(u8.subarray(off + 46, off + 46 + nameLen));
+        var start = local + 30 + dv.getUint16(local + 26, true) + dv.getUint16(local + 28, true);
+        out[name] = { method: method, data: u8.subarray(start, start + csize) };
+        off += 46 + nameLen + extraLen + commLen;
+      }
+      return out;
+    }
+
+    function inflateEntry(e) {
+      if (!e) return Promise.resolve('');
+      if (e.method === 0) return Promise.resolve(new TextDecoder('utf-8').decode(e.data));
+      if (e.method !== 8 || typeof DecompressionStream === 'undefined') {
+        return Promise.reject(new Error('이 폰에서는 엑셀 파일을 열 수 없어요. 엑셀에서 CSV로 저장해서 올려 주세요.'));
+      }
+      var stream = new Blob([e.data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      return new Response(stream).text();
+    }
+
+    function sharedStringsOf(xml) {
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var sis = doc.getElementsByTagName('si');
+      var out = [];
+      for (var i = 0; i < sis.length; i++) {
+        var ts = sis[i].getElementsByTagName('t');
+        var s = '';
+        for (var j = 0; j < ts.length; j++) {
+          if (ts[j].parentNode && ts[j].parentNode.nodeName === 'rPh') continue;   // 일본어 읽기 표기는 뺌
+          s += ts[j].textContent;
+        }
+        out.push(s);
+      }
+      return out;
+    }
+
+    function colIndex(ref) {
+      var m = String(ref || '').match(/^([A-Z]+)/);
+      if (!m) return -1;
+      var n = 0;
+      for (var i = 0; i < m[1].length; i++) n = n * 26 + (m[1].charCodeAt(i) - 64);
+      return n - 1;
+    }
+
+    function sheetXmlToTable(xml, ss) {
+      var doc = new DOMParser().parseFromString(xml, 'application/xml');
+      var rows = doc.getElementsByTagName('row');
+      var out = [];
+      for (var i = 0; i < rows.length; i++) {
+        var cs = rows[i].getElementsByTagName('c');
+        var row = [];
+        for (var j = 0; j < cs.length; j++) {
+          var c = cs[j];
+          var idx = colIndex(c.getAttribute('r'));
+          if (idx < 0) idx = row.length;
+          var t = c.getAttribute('t') || '';
+          var v = c.getElementsByTagName('v')[0];
+          var val = '';
+          if (t === 's') val = ss[Number(v ? v.textContent : -1)] || '';
+          else if (t === 'inlineStr') val = c.textContent;
+          else val = v ? v.textContent : '';
+          while (row.length < idx) row.push('');
+          row[idx] = cellText(val);
+        }
+        out.push(row);
+      }
+      return out;
+    }
+
+    function findCol(head, pats, bad, used) {
+      for (var p = 0; p < pats.length; p++) {
+        for (var j = 0; j < head.length; j++) {
+          if (used.indexOf(j) !== -1) continue;
+          if (pats[p].test(head[j]) && !(bad && bad.test(head[j]))) return j;
+        }
+      }
+      return -1;
+    }
+
+    function mkDate(y, m, d) {
+      y = Number(y); m = Number(m); d = Number(d);
+      if (!(y >= 2000 && y <= 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31)) return '';
+      return y + '-' + pad2(m) + '-' + pad2(d);
+    }
+
+    function parseAnyDate(v) {
+      var s = cellText(v);
+      var m;
+      if (/^\d{5}(\.\d+)?$/.test(s)) {   // 엑셀 날짜 일련번호
+        var n = Math.floor(Number(s));
+        if (n > 30000 && n < 80000) {
+          var dt = new Date(Date.UTC(1899, 11, 30) + n * 86400000);
+          return mkDate(dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate());
+        }
+        return '';
+      }
+      if ((m = s.match(/^(\d{4})(\d{2})(\d{2})(?!\d)/))) return mkDate(m[1], m[2], m[3]);
+      if ((m = s.match(/^(\d{4})\s*[.\-\/년]\s*(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})/))) return mkDate(m[1], m[2], m[3]);
+      if ((m = s.match(/^(\d{2})[.\-\/](\d{1,2})[.\-\/](\d{1,2})(?!\d)/))) return mkDate('20' + m[1], m[2], m[3]);
+      if ((m = s.match(/^(\d{1,2})\s*[.\-\/월]\s*(\d{1,2})(?![\d.\-\/])/))) {   // 연도 없는 월/일 → 올해 (미래면 작년)
+        var today = todayStr();
+        var r = mkDate(today.slice(0, 4), m[1], m[2]);
+        if (r && r > today) r = mkDate(Number(today.slice(0, 4)) - 1, m[1], m[2]);
+        return r;
+      }
+      return '';
+    }
+
+    function parseAmount(v) {
+      var s = cellText(v).replace(/[,\s원₩]/g, '');
+      var neg = /^\(.*\)$/.test(s) || /^-/.test(s);
+      s = s.replace(/[()\-+]/g, '');
+      if (!/^\d+(\.\d+)?$/.test(s)) return 0;
+      var n = Math.round(Number(s));
+      return neg ? -n : n;
+    }
+
+    function tableToPayments(table) {
+      var hr = -1, cd = -1, cn = -1, ca = -1;
+      for (var r = 0; r < Math.min(table.length, 40) && hr < 0; r++) {
+        var head = table[r];
+        var used = [];
+        var d = findCol(head, SUBF_DATE, SUBF_BAD_DATE, used);
+        if (d < 0) continue;
+        used.push(d);
+        var a = findCol(head, SUBF_AMT, SUBF_BAD_AMT, used);
+        if (a < 0) continue;
+        used.push(a);
+        var n = findCol(head, SUBF_NAME, null, used);
+        if (n < 0) continue;
+        hr = r; cd = d; ca = a; cn = n;
+      }
+      if (hr < 0) throw new Error('날짜·가맹점·금액 칸을 찾지 못했어요. "이용일자", "가맹점명", "이용금액" 같은 제목 줄이 있는 이용내역 파일인지 확인해 주세요.');
+
+      var rows = [];
+      var skipped = 0;
+      for (var i = hr + 1; i < table.length; i++) {
+        var row = table[i];
+        if (!row || !row.length) continue;
+        var date = parseAnyDate(row[cd]);
+        var name = cellText(row[cn]);
+        var amount = parseAmount(row[ca]);
+        if (!date && !amount) continue;   // 빈 줄·합계 줄
+        var cancelled = false;
+        for (var k = 0; k < row.length; k++) {
+          if (/^(승인)?취소$|^취소\s*(완료|승인)?$/.test(row[k])) { cancelled = true; break; }
+        }
+        if (!date || !name || amount <= 0 || cancelled || /^(합계|소계|총계)/.test(name)) { skipped++; continue; }
+        rows.push({ date: date, name: name.slice(0, 80), amount: amount });
+      }
+      if (!rows.length) throw new Error('읽을 수 있는 결제가 없어요. 날짜·가맹점·금액 칸을 확인해 주세요.');
+      rows.sort(function(x, y) { return x.date < y.date ? 1 : (x.date > y.date ? -1 : 0); });
+      var cut = rows.length > SUBF_MAX;
+      if (cut) rows = rows.slice(0, SUBF_MAX);
+      return {
+        rows: rows,
+        skipped: skipped,
+        cut: cut,
+        from: rows[rows.length - 1].date,
+        to: rows[0].date,
+        cols: { date: table[hr][cd], name: table[hr][cn], amount: table[hr][ca] }
+      };
     }
 
     /* ---------- 입력 ---------- */

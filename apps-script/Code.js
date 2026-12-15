@@ -406,6 +406,11 @@ function handleApi_(req) {
     if (req.action === 'debtDelete') return jsonOut_(deleteDebt_(req.payload || {}));
     if (req.action === 'fixedSave') return jsonOut_(saveFixed_(req.payload || {}, month));
     if (req.action === 'fixedDelete') return jsonOut_(deleteFixed_(req.payload || {}));
+    // 구독 관리 (토큰 확인은 doPost에서 모든 action보다 먼저 함)
+    if (req.action === 'subs') return jsonOut_(subsList_(req.refresh === true));
+    if (req.action === 'subSave') return jsonOut_(subSave_(req.payload || {}));
+    if (req.action === 'subDelete') return jsonOut_(subDelete_(req.payload || {}));
+    if (req.action === 'subImport') return jsonOut_(subImport_(req.payload || {}));
     if (req.action === 'budgetSave') {
       saveBudgets_(req.budgets || {});
       return jsonOut_({ status: 'ok', result: '예산이 저장되었습니다.', budgets: listBudgets_(), dashboard: getDashboardData(month) });
@@ -1239,10 +1244,8 @@ function getStatsData_(mode, period) {
     .sort((a, b) => b.amount - a.amount);
 
   let budgets = {};
-  let subs = [];
   if (m === 'month') {
     try { budgets = listBudgets_(); } catch (e) {}
-    try { subs = findSubscriptions_(); } catch (e) {}
   }
 
   return {
@@ -1252,8 +1255,7 @@ function getStatsData_(mode, period) {
     totalIncome: totalIncome,
     categoryBreakdown: categoryBreakdown,
     monthly: m === 'year' ? monthly : [],
-    budgets: budgets,
-    subs: subs
+    budgets: budgets
   };
 }
 
@@ -1359,84 +1361,810 @@ function saveBudgets_(map) {
 }
 
 // ============================================================
-// 구독·반복결제 찾기 (최근 4달 가계부 기준)
+// 구독 관리 (시트 [구독])
 // ============================================================
-// 같은 곳에서 2달 이상, 한 달에 한 번씩, 비슷한 금액(±15%)이 나가면 구독으로 봄
-// 잘못 잡히는 곳은 [자동분류]에 '구독제외 | 상호명 일부'를 추가하면 빠짐
-function subKey_(title) {
-  return String(title || '')
-    .replace(/\(주\)|주식회사|㈜/g, '')
-    .replace(/[\s\-_*.,()\[\]]/g, '')
-    .replace(/\d+$/, '')
-    .toLowerCase();
+// 가계부에 기록된 카드·은행·페이 결제와, 앱에서 올린 카드 이용내역 파일에서
+// 같은 곳(이름 표기가 조금 달라도 묶음)·비슷한 금액(±10%)·일정한 주기로 반복되는 결제를 구독 후보로 찾음
+// 상태: 후보 / 유지 / 해지 예정 / 해지 완료 / 구독 아님 ('구독 아님'은 다시 후보로 안 뜸)
+// 잘못 묶인 이름을 앱에서 떼어내면 [자동분류]에 '구독분리' 줄로 저장됨
+// 아예 빼고 싶은 곳은 [자동분류]에 '구독제외 | 상호명 일부'를 추가
+const SUBS_SHEET = '구독';
+const SUBS_HEADERS = ['ID', '이름', '묶인 이름', '금액', '이전 금액', '금액 바뀐 날', '주기', '마지막 결제일', '다음 예상 결제일', '결제 카드', '상태', '상태 바꾼 날', '출처', '결제 횟수', '파일 결제 기록', '메모', '결제일'];
+const SUB_STATUSES = ['후보', '유지', '해지 예정', '해지 완료', '구독 아님'];
+// 주기별 기준: 결제 간격(일) 범위, 후보가 되는 최소 횟수, 예정일이 지나도 후보로 남겨 두는 날 수
+const SUB_PERIODS = {
+  '매주': { days: 7, min: 6, max: 8, count: 4, grace: 7 },
+  '매달': { days: 30, min: 27, max: 34, count: 2, grace: 15 },
+  '매년': { days: 365, min: 355, max: 375, count: 2, grace: 30 }
+};
+const SUB_PERIOD_ORDER = ['매주', '매달', '매년'];
+const SUB_LOOKBACK_DAYS = 760;   // 매년 구독도 두 번 잡히도록 약 2년치를 봄
+const SUB_AMOUNT_TOL = 0.1;      // 같은 구독으로 보는 금액 차이 (±10%)
+const SUB_CANCEL_GRACE = 7;      // 해지 예정인데 다음 예상 결제일을 이만큼 넘겨도 결제가 없으면 해지 완료
+const SUB_NOTICE_DAYS = 3;       // 다음 예상 결제일 며칠 전부터 알릴지
+const SUB_MIN_CONTAIN = 3;       // '한쪽 이름이 다른 쪽에 포함'으로 묶을 때 짧은 이름의 최소 글자 수
+const SUB_IMPORT_MAX = 5000;     // 파일 한 번에 받을 최대 줄 수
+// 영문·한글 표기를 같은 이름으로 보기 위한 단어 (상호명 안의 영어 단어 단위로 바꿈)
+const SUB_ALIASES = [
+  ['NETFLIX', '넷플릭스'], ['YOUTUBE', '유튜브'], ['GOOGLE', '구글'], ['PLAY', '플레이'], ['ONE', '원'],
+  ['PREMIUM', '프리미엄'], ['MUSIC', '뮤직'], ['PLUS', '플러스'], ['SPOTIFY', '스포티파이'],
+  ['DISNEY', '디즈니'], ['APPLE', '애플'], ['ICLOUD', '아이클라우드'], ['COUPANG', '쿠팡'],
+  ['NAVER', '네이버'], ['KAKAO', '카카오'], ['TVING', '티빙'], ['WATCHA', '왓챠'], ['WAVVE', '웨이브'],
+  ['MELON', '멜론'], ['MICROSOFT', '마이크로소프트'], ['ADOBE', '어도비'], ['AMAZON', '아마존'], ['NOTION', '노션']
+];
+
+// ---------- 이름·날짜·카드 ----------
+// 상호명을 비교용 이름으로 정리 (회사 표기·도메인·기호·끝의 숫자 제거, 영문 단어는 한글로)
+function subNameKey_(title) {
+  let s = ' ' + String(title || '').toUpperCase() + ' ';
+  s = s.replace(/\(주\)|주식회사|㈜|\(유\)|유한책임회사|유한회사/g, ' ');
+  s = s.replace(/WWW\.|\.COM\b|\.CO\.KR\b|\.KR\b|\.NET\b/g, ' ');
+  s = s.replace(/(^|[^A-Z])(INC|LTD|CORP|LLC|KOREA)(?=[^A-Z]|$)/g, '$1 ');
+  s = s.replace(/코리아/g, ' ');
+  SUB_ALIASES.forEach(a => {
+    s = s.replace(new RegExp('(^|[^A-Z])' + a[0] + '(?=[^A-Z]|$)', 'g'), '$1' + a[1]);
+  });
+  return s.replace(/[^0-9A-Z가-힣]/g, '').replace(/\d+$/, '').toLowerCase();
 }
 
-function findSubscriptions_() {
-  const ym = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM');
-  const months = [];
-  let y = Number(ym.slice(0, 4));
-  let mo = Number(ym.slice(5, 7));
-  for (let i = 0; i < 4; i++) {
-    months.push(y + '-' + (mo < 10 ? '0' : '') + mo);
-    mo--;
-    if (mo < 1) { mo = 12; y--; }
+// 두 비교용 이름이 같은 곳인지 (짧은 쪽이 minLen 글자 이상일 때만 포함 관계 인정)
+function subKeysMatch_(a, b, minLen) {
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const s = a.length <= b.length ? a : b;
+  const l = a.length <= b.length ? b : a;
+  return s.length >= minLen && l.indexOf(s) !== -1;
+}
+
+function subDn_(d) {
+  return Math.round(Date.UTC(Number(d.slice(0, 4)), Number(d.slice(5, 7)) - 1, Number(d.slice(8, 10))) / 86400000);
+}
+
+function subDs_(n) {
+  const t = new Date(n * 86400000);
+  const p = x => (x < 10 ? '0' : '') + x;
+  return t.getUTCFullYear() + '-' + p(t.getUTCMonth() + 1) + '-' + p(t.getUTCDate());
+}
+
+function subTodayStr_() {
+  return Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+}
+
+// 다음 결제일: 매달·매년은 결제하던 날(anchorDay)에 맞추고, 그 달에 없는 날이면 말일로
+function subAddPeriod_(dateStr, period, anchorDay) {
+  if (period === '매주') return subDs_(subDn_(dateStr) + 7);
+  let y = Number(dateStr.slice(0, 4));
+  let m = Number(dateStr.slice(5, 7));
+  if (period === '매년') y++;
+  else { m++; if (m > 12) { m = 1; y++; } }
+  const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const d = Math.min(anchorDay || Number(dateStr.slice(8, 10)), lastDay);
+  return y + '-' + (m < 10 ? '0' : '') + m + '-' + (d < 10 ? '0' : '') + d;
+}
+
+// 결제 문자(원문)에서 결제 수단 이름을 찾음 (카드사·페이·은행 계좌)
+function detectCard_(raw) {
+  const s = String(raw || '');
+  let m = s.match(/(KB국민|국민|신한|삼성|현대|롯데|하나|우리|NH농협|농협|BC|비씨|씨티|IBK기업|기업|카카오뱅크|토스뱅크|케이뱅크|수협|광주|전북|부산|경남|대구|제주)\s*(카드|체크)(\s*[\(\[]\s*[\d*]{4}\s*[\)\]])?/);
+  if (m) return m[1] + m[2] + (m[3] ? m[3].replace(/\s/g, '') : '');
+  m = s.match(/네이버페이|카카오페이|토스페이|삼성페이|애플페이|쿠팡페이|페이코|PAYCO/i);
+  if (m) return m[0];
+  const bank = detectBankFrom_(s);
+  return bank ? bank + ' 계좌' : '';
+}
+
+function subWon_(n) {
+  return Math.round(Number(n) || 0).toLocaleString('ko-KR') + '원';
+}
+
+// ---------- 반복 결제 찾기 (시트를 쓰지 않는 계산 부분) ----------
+// payments: [{ date:'yyyy-MM-dd', name, amount, card, src:'ledger'|'file' }]
+// splitKeys: 앱에서 떼어낸 이름 { 비교용이름: true } → 포함 관계로 묶지 않음
+function detectSubSeries_(payments, splitKeys) {
+  const split = splitKeys || {};
+  const list = payments
+    .map(p => Object.assign({}, p, { key: subNameKey_(p.name), dn: subDn_(p.date) }))
+    .filter(p => p.key && p.amount > 0);
+
+  // 1) 같은 곳 묶기: 비교용 이름이 같거나, 짧은 쪽(3글자 이상)이 긴 쪽에 들어 있으면 같은 곳
+  const parent = Object.create(null);
+  const find = k => { while (parent[k] !== k) { parent[k] = parent[parent[k]]; k = parent[k]; } return k; };
+  const keys = [];
+  list.forEach(p => { if (!(p.key in parent)) { parent[p.key] = p.key; keys.push(p.key); } });
+  keys.sort((a, b) => a.length - b.length);
+  for (let i = 0; i < keys.length; i++) {
+    const a = keys[i];
+    if (split[a] || a.length < SUB_MIN_CONTAIN) continue;
+    for (let j = i + 1; j < keys.length; j++) {
+      const b = keys[j];
+      if (split[b] || b.length === a.length) continue;
+      if (b.indexOf(a) !== -1) {
+        const ra = find(a);
+        const rb = find(b);
+        if (ra !== rb) parent[rb] = ra;
+      }
+    }
+  }
+  const groups = Object.create(null);
+  list.forEach(p => { const r = find(p.key); (groups[r] = groups[r] || []).push(p); });
+
+  const out = [];
+  Object.keys(groups).forEach(r => {
+    const g = groups[r].sort((a, b) => a.dn - b.dn);
+    if (g.length < 2) return;
+    subSeriesInGroup_(g).forEach(s => out.push(s));
+  });
+  return out;
+}
+
+// 간격이 주기에 맞는지 (한 번 빠진 경우까지 인정)
+function subGapFits_(a, b, P) {
+  const d = b.dn - a.dn;
+  return (d >= P.min && d <= P.max) || (d >= P.min * 2 && d <= P.max * 2);
+}
+
+// 날짜순 결제 중 주기에 맞게 이어지는 가장 긴 줄을 찾음 (중간에 섞인 같은 금액의 일회성 결제는 건너뜀)
+function subBestChain_(pool, P) {
+  let best = [];
+  for (let s = pool.length - 1; s >= 0; s--) {
+    if (best.length >= s + 1) break;
+    const chain = [pool[s]];
+    let idx = s;
+    for (;;) {
+      const cur = pool[idx];
+      let pick = -1;
+      let pickScore = 1e9;
+      for (let q = idx - 1; q >= 0; q--) {
+        const gap = cur.dn - pool[q].dn;
+        if (gap > P.max * 2) break;
+        let score = -1;
+        if (gap >= P.min && gap <= P.max) score = Math.abs(gap - P.days);
+        else if (gap >= P.min * 2 && gap <= P.max * 2) score = 100 + Math.abs(gap - P.days * 2);
+        if (score >= 0 && score < pickScore) { pick = q; pickScore = score; }
+      }
+      if (pick < 0) break;
+      chain.unshift(pool[pick]);
+      idx = pick;
+    }
+    if (chain.length > best.length) best = chain;
+  }
+  return best;
+}
+
+function subSeriesInGroup_(g) {
+  // 2) 금액대 나누기: 같은 곳이라도 금액대가 다르면 다른 구독 (예: 구글 원 / 구글 플레이 앱 구독)
+  const byAmt = g.slice().sort((a, b) => a.amount - b.amount);
+  const clusters = [];
+  byAmt.forEach(p => {
+    const c = clusters[clusters.length - 1];
+    if (c && p.amount <= c.base * (1 + SUB_AMOUNT_TOL)) c.items.push(p);
+    else clusters.push({ base: p.amount, items: [p] });
+  });
+
+  // 3) 금액대마다 주기(매주·매달·매년)에 맞게 이어지는 결제 줄 찾기
+  const used = new Set();
+  const series = [];
+  clusters.forEach(c => {
+    let pool = c.items.slice().sort((a, b) => a.dn - b.dn);
+    for (let round = 0; round < 3 && pool.length >= 2; round++) {
+      let found = null;
+      for (let k = 0; k < SUB_PERIOD_ORDER.length; k++) {
+        const per = SUB_PERIOD_ORDER[k];
+        const P = SUB_PERIODS[per];
+        const chain = subBestChain_(pool, P);
+        if (chain.length < P.count) continue;
+        // 같은 기간에 같은 금액 결제가 줄 밖에 많으면(자주 가는 가게) 구독이 아님
+        const first = chain[0].dn;
+        const last = chain[chain.length - 1].dn;
+        const extra = pool.filter(p => p.dn >= first && p.dn <= last && chain.indexOf(p) === -1).length;
+        if (extra > Math.floor(chain.length / 3)) continue;
+        found = { period: per, items: chain, prevAmount: 0, changedDate: '' };
+        break;
+      }
+      if (!found) break;
+      found.items.forEach(p => used.add(p));
+      series.push(found);
+      pool = pool.filter(p => !used.has(p));
+    }
+  });
+
+  // 4) 금액 변경: 같은 곳·같은 주기로 이어지는데 금액만 10% 넘게 바뀌면 새 구독이 아니라 금액 변경
+  series.sort((a, b) => a.items[0].dn - b.items[0].dn);
+  series.forEach(s => {
+    if (s.absorbed) return;
+    const P = SUB_PERIODS[s.period];
+    for (let guard = 0; guard < 20; guard++) {
+      const last = s.items[s.items.length - 1];
+      const cur = last.amount;
+      const differs = a => Math.abs(a - cur) > cur * SUB_AMOUNT_TOL;
+      // 다른 금액대의 반복 결제가 이 구독이 끝난 자리에서 이어 시작하면 합침
+      const t = series.find(o => o !== s && !o.absorbed && o.period === s.period &&
+        o.items[0].dn > last.dn && subGapFits_(last, o.items[0], P) && differs(o.items[0].amount));
+      if (t) {
+        s.prevAmount = cur;
+        s.changedDate = t.items[0].date;
+        s.items = s.items.concat(t.items);
+        t.absorbed = true;
+        continue;
+      }
+      // 바뀐 금액으로 아직 1번만 나간 경우
+      const rest = g.filter(p => !used.has(p) && p.dn > last.dn);
+      const u = rest.find(p => subGapFits_(last, p, P) && differs(p.amount));
+      if (u) {
+        const ext = [u];
+        used.add(u);
+        let tail = u;
+        rest.forEach(p => {
+          if (p.dn > tail.dn && !used.has(p) && subGapFits_(tail, p, P) &&
+              Math.abs(p.amount - u.amount) <= u.amount * SUB_AMOUNT_TOL) {
+            ext.push(p);
+            used.add(p);
+            tail = p;
+          }
+        });
+        s.prevAmount = cur;
+        s.changedDate = u.date;
+        s.items = s.items.concat(ext);
+        continue;
+      }
+      break;
+    }
+    // 바뀌기 전 금액으로 1번만 나간 결제가 바로 앞에 있으면 이전 금액으로 표시
+    if (!s.prevAmount) {
+      const first = s.items[0];
+      const before = g.filter(p => !used.has(p) && p.dn < first.dn && subGapFits_(p, first, P) &&
+        Math.abs(p.amount - first.amount) > first.amount * SUB_AMOUNT_TOL);
+      if (before.length) {
+        const b = before[before.length - 1];
+        used.add(b);
+        s.items.unshift(b);
+        s.prevAmount = b.amount;
+        s.changedDate = first.date;
+      }
+    }
+  });
+
+  return series.filter(s => !s.absorbed).map(s => {
+    const items = s.items;
+    const last = items[items.length - 1];
+    // 결제하던 날: 최근 4번 중 가장 많이 나온 날 (같으면 최근 것)
+    const cnt = {};
+    let anchorDay = Number(last.date.slice(8, 10));
+    let best = 0;
+    items.slice(-4).reverse().forEach(p => {
+      const d = Number(p.date.slice(8, 10));
+      cnt[d] = (cnt[d] || 0) + 1;
+      if (cnt[d] > best) { best = cnt[d]; anchorDay = d; }
+    });
+    const names = [];
+    const keys = [];
+    items.slice().reverse().forEach(p => {
+      if (names.indexOf(p.name) === -1) names.push(p.name);
+      if (keys.indexOf(p.key) === -1) keys.push(p.key);
+    });
+    let card = '';
+    for (let i = items.length - 1; i >= 0 && !card; i--) card = items[i].card || '';
+    return {
+      period: s.period,
+      items: items,
+      amount: last.amount,
+      prevAmount: s.prevAmount || 0,
+      changedDate: s.changedDate || '',
+      lastDate: last.date,
+      anchorDay: anchorDay,
+      nextDate: subAddPeriod_(last.date, s.period, anchorDay),
+      count: items.length,
+      names: names,
+      keys: keys,
+      card: card
+    };
+  });
+}
+
+// ---------- 시트 읽기·쓰기 ----------
+function getSubsSheet_() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  let sh = ss.getSheetByName(SUBS_SHEET);
+  if (!sh) {
+    sh = ss.insertSheet(SUBS_SHEET);
+    sh.appendRow(SUBS_HEADERS);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+
+function readSubRows_() {
+  const sh = getSubsSheet_();
+  const last = sh.getLastRow();
+  if (last < 2) return [];
+  return sh.getRange(2, 1, last - 1, SUBS_HEADERS.length).getValues().map(r => ({
+    id: String(r[0] || '').trim(),
+    name: String(r[1] || '').trim(),
+    names: String(r[2] || '').split('\n').map(x => x.trim()).filter(Boolean),
+    amount: num_(r[3]),
+    prevAmount: num_(r[4]),
+    changedDate: normalizeDateStr(r[5]),
+    period: String(r[6] || '').trim(),
+    lastDate: normalizeDateStr(r[7]),
+    nextDate: normalizeDateStr(r[8]),
+    card: String(r[9] || '').trim(),
+    status: SUB_STATUSES.indexOf(String(r[10] || '').trim()) !== -1 ? String(r[10]).trim() : '후보',
+    statusDate: normalizeDateStr(r[11]),
+    source: String(r[12] || '자동').trim(),
+    count: num_(r[13]),
+    fileLog: String(r[14] || ''),
+    memo: String(r[15] || ''),
+    anchorDay: day_(r[16])
+  })).filter(x => x.id);
+}
+
+function writeSubRows_(rows) {
+  const sh = getSubsSheet_();
+  const last = sh.getLastRow();
+  if (last > 1) sh.getRange(2, 1, last - 1, SUBS_HEADERS.length).clearContent();
+  if (!rows.length) return;
+  const vals = rows.map(x => [
+    x.id, x.name, x.names.join('\n'), x.amount, x.prevAmount || '', x.changedDate || '', x.period,
+    x.lastDate || '', x.nextDate || '', x.card || '', x.status, x.statusDate || '', x.source,
+    x.count || 0, x.fileLog || '', x.memo || '', x.anchorDay || ''
+  ]);
+  const rg = sh.getRange(2, 1, vals.length, SUBS_HEADERS.length);
+  rg.setNumberFormat('@');
+  [4, 5, 14, 17].forEach(c => sh.getRange(2, c, vals.length, 1).setNumberFormat('#,##0'));
+  rg.setValues(vals);
+}
+
+// 파일에서 넣은 결제 기록: 'yyyy-MM-dd|금액|가맹점|카드' 줄들
+function subParseFileLog_(s) {
+  const out = [];
+  String(s || '').split('\n').forEach(line => {
+    const f = line.split('|');
+    if (f.length < 3) return;
+    const date = normalizeDateStr(f[0]);
+    const amount = num_(f[1]);
+    if (!isValidDate_(date) || amount <= 0) return;
+    out.push({ date: date, amount: amount, name: f[2], card: f[3] || '', src: 'file' });
+  });
+  return out;
+}
+
+function subFileLogOf_(items) {
+  return items.filter(p => p.src === 'file')
+    .map(p => [p.date, p.amount, String(p.name).replace(/[|\n]/g, ' '), String(p.card || '').replace(/[|\n]/g, ' ')].join('|'))
+    .join('\n');
+}
+
+// 가계부의 지출 결제 (all=true면 중복 확인용으로 거르지 않고 모두)
+function subLedgerPayments_(todayDn, rules, all) {
+  const sheet = getLedgerSheet();
+  const last = sheet.getLastRow();
+  if (last < 2) return [];
+  const data = sheet.getRange(2, 1, last - 1, 6).getValues();
+  const out = [];
+  data.forEach(r => {
+    if (String(r[1] || '').trim() !== '지출') return;
+    const d = normalizeDateStr(r[0]);
+    if (!isValidDate_(d)) return;
+    const dn = subDn_(d);
+    if (todayDn - dn > SUB_LOOKBACK_DAYS || dn > todayDn) return;
+    const title = String(r[3] || '').trim();
+    const amt = num_(r[4]);
+    if (!title || amt <= 0) return;
+    if (!all) {
+      if (String(r[2] || '').trim() === DEBT_CATEGORY) return;
+      if (/확인 필요|현금 인출/.test(title)) return;
+      if (findRule_(title, rules.subExclude)) return;
+    }
+    out.push({ date: d, name: title, amount: amt, card: detectCard_(r[5]), src: 'ledger' });
+  });
+  return out;
+}
+
+function subSplitKeys_(rules) {
+  const out = {};
+  (rules.subSplit || []).forEach(r => { out[String(r.key).toLowerCase()] = true; });
+  return out;
+}
+
+function subRowKeys_(row) {
+  const ks = row.names.map(subNameKey_);
+  ks.push(subNameKey_(row.name));
+  return ks.filter(Boolean);
+}
+
+function subNear_(a, b) {
+  return a > 0 && b > 0 && Math.abs(a - b) <= Math.max(a, b) * SUB_AMOUNT_TOL;
+}
+
+// 찾은 반복 결제가 저장된 구독 줄과 같은 것인지 (같은 이름·같은 주기·금액이 이어짐)
+function subMatches_(row, s) {
+  if (row.period !== s.period) return false;
+  const rk = subRowKeys_(row);
+  if (!s.keys.some(k => rk.indexOf(k) !== -1)) return false;
+  return subNear_(row.amount, s.amount) || subNear_(row.amount, s.prevAmount) || subNear_(row.prevAmount, s.amount);
+}
+
+// ---------- 다시 계산해서 [구독] 시트에 반영 ----------
+// 잠금은 부르는 쪽에서 잡음
+function subRefreshLocked_(opts) {
+  opts = opts || {};
+  const today = subTodayStr_();
+  const todayDn = subDn_(today);
+  const cache = CacheService.getScriptCache();
+  const sig = today + ':' + getLedgerSheet().getLastRow();
+  if (!opts.force && !opts.filePayments && cache.get('subs_sig') === sig) {
+    return { rows: readSubRows_(), touched: {} };
   }
 
   let rules = emptyRules_();
   try { rules = loadRules_(); } catch (e) {}
+  const rows = readSubRows_();
 
-  const sheet = getLedgerSheet();
-  const last = sheet.getLastRow();
-  if (last < 2) return [];
-  const data = sheet.getRange(2, 1, last - 1, 5).getValues();
-  const groups = {};
-  data.forEach(r => {
-    const d = normalizeDateStr(r[0]);
-    if (!d) return;
-    const rym = d.slice(0, 7);
-    if (months.indexOf(rym) === -1) return;
-    if (String(r[1] || '').trim() !== '지출') return;
-    const cat = String(r[2] || '기타').trim();
-    if (cat === DEBT_CATEGORY) return;
-    const title = String(r[3] || '').trim();
-    if (!title || /확인 필요|현금 인출/.test(title)) return;
-    if (findRule_(title, rules.subExclude)) return;
-    const k = subKey_(title);
-    if (!k) return;
-    const amt = num_(r[4]);
-    if (amt <= 0) return;
-    if (!groups[k]) groups[k] = { cat: cat, rows: [] };
-    groups[k].rows.push({ d: d, ym: rym, amt: amt, title: title });
+  // 가계부 결제 + 예전에 파일로 넣었던 결제 + 이번에 올린 파일 결제
+  const seen = {};
+  const filePays = [];
+  rows.forEach(r => subParseFileLog_(r.fileLog).forEach(p => filePays.push(p)));
+  (opts.filePayments || []).forEach(p => filePays.push(Object.assign({ isNew: true }, p)));
+  const pays = subLedgerPayments_(todayDn, rules, false);
+  filePays.forEach(p => {
+    const k = p.date + '|' + p.amount + '|' + subNameKey_(p.name);
+    if (seen[k]) return;
+    seen[k] = true;
+    const dn = subDn_(p.date);
+    if (todayDn - dn > SUB_LOOKBACK_DAYS || dn > todayDn) return;
+    if (findRule_(p.name, rules.subExclude)) return;
+    pays.push(p);
   });
 
-  const out = [];
-  Object.keys(groups).forEach(k => {
-    const g = groups[k];
-    const byMonth = {};
-    g.rows.forEach(x => { (byMonth[x.ym] = byMonth[x.ym] || []).push(x); });
-    const ms = Object.keys(byMonth);
-    if (ms.length < 2) return;
-    // 한 달에 여러 번 나가는 곳(식당·편의점 등)은 구독이 아님
-    if (ms.some(m => byMonth[m].length > 1)) return;
-    const amts = g.rows.map(x => x.amt).sort((a, b) => a - b);
-    const med = amts[Math.floor(amts.length / 2)];
-    if (amts.some(a => Math.abs(a - med) > med * 0.15)) return;
-    g.rows.sort((a, b) => (a.d < b.d ? -1 : 1));
-    const lastRow = g.rows[g.rows.length - 1];
-    // 최근 2달 안에 나간 적이 있어야 계속 중인 구독으로 봄
-    if (lastRow.ym !== months[0] && lastRow.ym !== months[1]) return;
-    out.push({
-      name: lastRow.title,
-      category: g.cat,
-      amount: lastRow.amt,
-      day: Number(lastRow.d.slice(8, 10)),
-      months: ms.length,
-      lastDate: lastRow.d,
-      paidThisMonth: !!byMonth[months[0]]
+  const series = detectSubSeries_(pays, subSplitKeys_(rules)).sort((a, b) => b.count - a.count);
+  const matchedRow = {};
+  const touched = {};
+  const keep = [];
+
+  series.forEach(s => {
+    const row = rows.find(r => !matchedRow[r.id] && subMatches_(r, s));
+    const P = SUB_PERIODS[s.period];
+    if (!row) {
+      // 새로 찾은 후보: 예정일을 많이 넘긴(끊긴) 반복 결제는 빼고
+      if (todayDn > subDn_(s.nextDate) + P.grace) return;
+      const nr = {
+        id: Utilities.getUuid().slice(0, 8), name: s.names[0], names: s.names, amount: s.amount,
+        prevAmount: s.prevAmount, changedDate: s.changedDate, period: s.period, lastDate: s.lastDate,
+        nextDate: s.nextDate, card: s.card, status: '후보', statusDate: today,
+        source: s.items.some(p => p.src === 'file') ? '파일' : '자동', count: s.count,
+        fileLog: subFileLogOf_(s.items), memo: '', anchorDay: s.anchorDay
+      };
+      matchedRow[nr.id] = true;
+      if (s.items.some(p => p.isNew)) touched[nr.id] = true;
+      keep.push(nr);
+      return;
+    }
+    matchedRow[row.id] = true;
+    if (s.items.some(p => p.isNew)) touched[row.id] = true;
+    if (row.status === '후보' && todayDn > subDn_(s.nextDate) + P.grace) {
+      row.dropped = true;
+      return;
+    }
+    // 금액이 바뀐 경우 이전 금액을 남김
+    if (s.prevAmount) { row.prevAmount = s.prevAmount; row.changedDate = s.changedDate; }
+    else if (!subNear_(row.amount, s.amount)) { row.prevAmount = row.amount; row.changedDate = s.lastDate; }
+    row.amount = s.amount;
+    row.names = s.names;
+    if (row.source !== '직접') row.name = s.names[0];
+    row.lastDate = s.lastDate;
+    row.nextDate = s.nextDate;
+    row.anchorDay = s.anchorDay;
+    row.count = s.count;
+    if (s.card) row.card = s.card;
+    row.fileLog = subFileLogOf_(s.items);
+    row.matched = true;
+  });
+
+  rows.forEach(r => {
+    if (r.dropped) return;
+    if (!r.matched) {
+      // 이번에 다시 안 잡힌 후보는 지움 (끊긴 반복 결제)
+      if (r.status === '후보') return;
+      if (r.source === '직접') subManualUpdate_(r, pays, today);
+    }
+    keep.push(r);
+  });
+
+  // 해지 예정인데 다음 예상 결제일을 7일 넘게 지나도록 결제가 없으면 해지 완료
+  keep.forEach(r => {
+    if (r.status !== '해지 예정' || !r.nextDate) return;
+    const repaid = r.lastDate && r.statusDate && r.lastDate > r.statusDate;
+    if (!repaid && todayDn > subDn_(r.nextDate) + SUB_CANCEL_GRACE) {
+      r.status = '해지 완료';
+      r.statusDate = today;
+    }
+  });
+
+  const order = { '해지 예정': 0, '후보': 1, '유지': 2, '해지 완료': 3, '구독 아님': 4 };
+  keep.sort((a, b) => (order[a.status] - order[b.status]) || (b.amount - a.amount));
+  writeSubRows_(keep);
+  cache.put('subs_sig', sig, 1800);
+  return { rows: keep, touched: touched };
+}
+
+// 직접 넣은 구독: 가계부에 같은 이름·비슷한 금액 결제가 있으면 그걸로 마지막 결제일을 맞추고,
+// 없으면 정해진 주기대로 결제된 것으로 보고 날짜를 넘김 (해지 예정·완료면 표시한 날까지만)
+function subManualUpdate_(r, pays, today) {
+  if (!SUB_PERIODS[r.period] || !r.lastDate) return;
+  const key = subNameKey_(r.name);
+  const hits = pays.filter(p => subKeysMatch_(subNameKey_(p.name), key, SUB_MIN_CONTAIN) && subNear_(p.amount, r.amount))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const anchor = r.anchorDay || Number(r.lastDate.slice(8, 10));
+  if (hits.length) {
+    const h = hits[hits.length - 1];
+    if (h.date >= r.lastDate) {
+      r.lastDate = h.date;
+      if (!r.card && h.card) r.card = h.card;
+    }
+  } else {
+    const limit = (r.status === '해지 예정' || r.status === '해지 완료') && r.statusDate ? r.statusDate : today;
+    let next = subAddPeriod_(r.lastDate, r.period, anchor);
+    for (let i = 0; i < 600 && next <= limit; i++) {
+      r.lastDate = next;
+      next = subAddPeriod_(next, r.period, anchor);
+    }
+  }
+  r.nextDate = subAddPeriod_(r.lastDate, r.period, anchor);
+}
+
+function subRefresh_(opts) {
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(20000)) return { rows: readSubRows_(), touched: {} };
+  try {
+    return subRefreshLocked_(opts);
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- 화면으로 보내는 형식 ----------
+function subToClient_(r, todayDn) {
+  const repaid = (r.status === '해지 예정' || r.status === '해지 완료') && r.lastDate && r.statusDate && r.lastDate > r.statusDate;
+  return {
+    id: r.id, name: r.name, names: r.names, amount: r.amount, prevAmount: r.prevAmount || 0,
+    changedDate: r.changedDate || '', period: r.period, lastDate: r.lastDate || '', nextDate: r.nextDate || '',
+    daysLeft: r.nextDate ? subDn_(r.nextDate) - todayDn : null, card: r.card || '', status: r.status,
+    statusDate: r.statusDate || '', source: r.source, count: r.count || 0, memo: r.memo || '', repaid: !!repaid
+  };
+}
+
+function subMonthly_(r) {
+  if (r.period === '매주') return r.amount * 52 / 12;
+  if (r.period === '매년') return r.amount / 12;
+  return r.amount;
+}
+
+function subsList_(force, extra) {
+  const res = subRefresh_({ force: force });
+  return subsResponse_(res.rows, extra);
+}
+
+function subsResponse_(rows, extra) {
+  const todayDn = subDn_(subTodayStr_());
+  let rules = emptyRules_();
+  try { rules = loadRules_(); } catch (e) {}
+  const monthly = rows.filter(r => r.status === '유지' || r.status === '해지 예정')
+    .reduce((s, r) => s + subMonthly_(r), 0);
+  return Object.assign({
+    status: 'ok',
+    subs: rows.map(r => subToClient_(r, todayDn)),
+    splits: (rules.subSplit || []).map(r => ({ key: r.key, name: r.title || r.key })),
+    monthlyTotal: Math.round(monthly)
+  }, extra || {});
+}
+
+// ---------- 저장·삭제·파일 ----------
+function subSave_(p) {
+  const op = String(p.op || '');
+  const today = subTodayStr_();
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    if (op === 'split' || op === 'unsplit') {
+      const name = String(p.name || '').trim().slice(0, 80);
+      const key = op === 'split' ? subNameKey_(name) : String(p.key || '').trim().toLowerCase();
+      if (!key) return { status: 'error', message: '이름을 확인해 주세요.' };
+      const sh = getRulesSheet_();
+      const last = sh.getLastRow();
+      const data = last > 1 ? sh.getRange(2, 1, last - 1, 2).getValues() : [];
+      const idx = [];
+      data.forEach((r, i) => {
+        if (String(r[0] || '').trim() === '구독분리' && String(r[1] || '').trim().toLowerCase() === key) idx.push(i + 2);
+      });
+      if (op === 'split' && !idx.length) {
+        sh.appendRow(['구독분리', key, '', name, '앱에서 다른 이름과 떼어낸 상호명']);
+        sh.getRange(sh.getLastRow(), 2).setNumberFormat('@').setValue(key);
+      }
+      if (op === 'unsplit') idx.reverse().forEach(rn => sh.deleteRow(rn));
+      const res = subRefreshLocked_({ force: true });
+      return subsResponse_(res.rows, { result: op === 'split' ? '"' + name + '"을(를) 따로 떼어냈어요.' : '다시 묶었어요.' });
+    }
+
+    const rows = readSubRows_();
+    const id = String(p.id || '');
+    const row = id ? rows.find(r => r.id === id) : null;
+    if (id && !row) return { status: 'error', message: '구독을 찾지 못했어요. 새로고침 후 다시 해 주세요.' };
+
+    if (op === 'status') {
+      const st = String(p.status || '');
+      if (SUB_STATUSES.indexOf(st) === -1) return { status: 'error', message: '알 수 없는 상태입니다.' };
+      row.status = st;
+      row.statusDate = today;
+    } else if (op === 'edit') {
+      const card = String(p.card == null ? row ? row.card : '' : p.card).trim().slice(0, 40);
+      const memo = String(p.memo == null ? row ? row.memo : '' : p.memo).trim().slice(0, 200);
+      if (!row || row.source === '직접') {
+        // 직접 넣는 구독: 이름·금액·주기·마지막 결제일
+        const name = String(p.name || '').trim().slice(0, 40);
+        const amount = Math.round(num_(p.amount));
+        const period = String(p.period || '');
+        const lastDate = normalizeDateStr(p.lastDate);
+        if (!name) return { status: 'error', message: '이름을 넣어 주세요.' };
+        if (amount <= 0) return { status: 'error', message: '금액을 넣어 주세요.' };
+        if (!SUB_PERIODS[period]) return { status: 'error', message: '주기를 골라 주세요.' };
+        if (!isValidDate_(lastDate)) return { status: 'error', message: '마지막 결제일을 넣어 주세요.' };
+        const target = row || {
+          id: Utilities.getUuid().slice(0, 8), names: [], prevAmount: 0, changedDate: '', status: '유지',
+          statusDate: today, source: '직접', count: 0, fileLog: ''
+        };
+        if (row && row.amount && !subNear_(row.amount, amount)) { target.prevAmount = row.amount; target.changedDate = today; }
+        target.name = name;
+        target.names = [name];
+        target.amount = amount;
+        target.period = period;
+        target.lastDate = lastDate;
+        target.anchorDay = Number(lastDate.slice(8, 10));
+        target.card = card;
+        target.memo = memo;
+        subManualUpdate_(target, [], today);
+        if (!row) rows.push(target);
+      } else {
+        // 자동으로 찾은 구독은 결제 카드·메모만 고침
+        row.card = card;
+        row.memo = memo;
+      }
+    } else {
+      return { status: 'error', message: '알 수 없는 요청입니다.' };
+    }
+    writeSubRows_(rows);
+    const res = subRefreshLocked_({ force: true });
+    return subsResponse_(res.rows, { result: '저장했어요.' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function subDelete_(p) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    const rows = readSubRows_();
+    const id = String(p.id || '');
+    const row = rows.find(r => r.id === id);
+    if (!row) return { status: 'error', message: '구독을 찾지 못했어요.' };
+    if (row.source !== '직접') return { status: 'error', message: '자동으로 찾은 구독은 지우는 대신 "구독 아님"으로 표시해 주세요.' };
+    writeSubRows_(rows.filter(r => r.id !== id));
+    const res = subRefreshLocked_({ force: true });
+    return subsResponse_(res.rows, { result: '지웠어요.' });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// 카드사 이용내역 파일에서 읽은 결제 (파일 자체는 화면에서 읽고, 날짜·가맹점·금액만 받음)
+// 가계부에 이미 기록된 결제와 겹치면 빼고, 구독으로 판정된 결제만 [구독] 시트에 남김
+function subImport_(p) {
+  const card = String(p.card || '').trim().slice(0, 40);
+  const input = Array.isArray(p.rows) ? p.rows.slice(0, SUB_IMPORT_MAX) : [];
+  const today = subTodayStr_();
+  const todayDn = subDn_(today);
+  const clean = [];
+  input.forEach(x => {
+    if (!x || typeof x !== 'object') return;
+    const date = normalizeDateStr(x.date);
+    const name = String(x.name || '').trim().slice(0, 80);
+    const amount = Math.round(num_(x.amount));
+    if (!isValidDate_(date) || !name || amount <= 0) return;
+    const dn = subDn_(date);
+    if (dn > todayDn || todayDn - dn > SUB_LOOKBACK_DAYS) return;
+    clean.push({ date: date, name: name, amount: amount, card: card, src: 'file', dn: dn, key: subNameKey_(name) });
+  });
+  if (!clean.length) return { status: 'error', message: '읽을 수 있는 결제가 없어요. 날짜·가맹점·금액 칸을 확인해 주세요.' };
+
+  const lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    let rules = emptyRules_();
+    try { rules = loadRules_(); } catch (e) {}
+    // 이미 기록된 결제(가계부 + 예전에 넣은 파일 결제)와 날짜 ±1일·금액이 같으면 중복
+    const existing = subLedgerPayments_(todayDn, rules, true);
+    readSubRows_().forEach(r => subParseFileLog_(r.fileLog).forEach(x => existing.push(x)));
+    existing.forEach(x => { x.dn = subDn_(x.date); x.key = subNameKey_(x.name); });
+    const used = new Set();
+    let dup = 0;
+    const fresh = [];
+    clean.forEach(c => {
+      const hit = existing.find(x => !used.has(x) && Math.abs(x.dn - c.dn) <= 1 &&
+        Math.abs(x.amount - c.amount) <= Math.max(1, c.amount * 0.01) &&
+        (subKeysMatch_(x.key, c.key, 2) || (x.dn === c.dn && x.amount === c.amount)));
+      if (hit) { used.add(hit); dup++; return; }
+      fresh.push({ date: c.date, name: c.name, amount: c.amount, card: c.card, src: 'file' });
     });
+    const res = subRefreshLocked_({ force: true, filePayments: fresh });
+    const found = Object.keys(res.touched).length;
+    const msg = '파일에서 결제 ' + clean.length + '건을 읽었어요. 이미 기록된 ' + dup + '건은 빼고, ' +
+      (found ? '구독 ' + found + '개에 반영했어요.' : '새로 찾은 구독은 없어요.');
+    return subsResponse_(res.rows, { result: msg, imported: { total: clean.length, duplicate: dup, used: fresh.length, found: found } });
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+// ---------- 앱 알림창 ----------
+function subAlerts_() {
+  const today = subTodayStr_();
+  const todayDn = subDn_(today);
+  const rows = subRefresh_({}).rows;
+  const out = [];
+  rows.forEach(r => {
+    const c = subToClient_(r, todayDn);
+    const card = c.card ? ' · ' + c.card : '';
+    if (c.repaid) {
+      out.push({
+        level: 'danger',
+        kind: 'subs',
+        title: (c.status === '해지 완료' ? '해지한' : '해지 예정으로 표시한') + ' 구독이 또 결제됐어요: ' + c.name,
+        text: c.lastDate + '에 ' + subWon_(c.amount) + ' 결제됐어요' + card + '. 해지가 됐는지 확인해 보세요.'
+      });
+      return;
+    }
+    if (['후보', '유지', '해지 예정'].indexOf(c.status) === -1) return;
+    if (c.daysLeft == null || c.daysLeft < 0 || c.daysLeft > SUB_NOTICE_DAYS) return;
+    const when = c.daysLeft === 0 ? '오늘' : c.daysLeft + '일 뒤(' + Number(c.nextDate.slice(5, 7)) + '월 ' + Number(c.nextDate.slice(8, 10)) + '일)';
+    if (c.status === '해지 예정') {
+      out.push({
+        level: 'warn',
+        kind: 'subs',
+        title: '해지 예정인 ' + c.name + ' 결제일이 다가와요',
+        text: when + ' ' + subWon_(c.amount) + '이 결제될 수 있어요' + card + '. 그 전에 해지했는지 확인하세요.'
+      });
+    } else {
+      out.push({
+        level: 'warn',
+        kind: 'subs',
+        title: c.name + ' ' + subWon_(c.amount) + ' 결제 예정',
+        text: when + ' · ' + c.period + card + (c.status === '후보' ? ' (구독 후보)' : '')
+      });
+    }
   });
-  out.sort((a, b) => b.amount - a.amount);
   return out;
+}
+
+// ---------- 확인용: 편집기에서 실행하면 지금 가계부로 찾은 구독 후보를 표로 기록 (시트는 바꾸지 않음) ----------
+function previewSubscriptions() {
+  const today = subTodayStr_();
+  const todayDn = subDn_(today);
+  let rules = emptyRules_();
+  try { rules = loadRules_(); } catch (e) {}
+  const pays = subLedgerPayments_(todayDn, rules, false);
+  const series = detectSubSeries_(pays, subSplitKeys_(rules)).sort((a, b) => b.amount - a.amount);
+  const lines = ['기준일 ' + today + ' · 가계부 결제 ' + pays.length + '건 · 찾은 반복 결제 ' + series.length + '개'];
+  lines.push(['상태', '이름', '묶인 이름', '금액', '이전 금액(바뀐 날)', '주기', '횟수', '마지막 결제일', '다음 예상 결제일', '결제 카드'].join('\t'));
+  series.forEach(s => {
+    const stale = todayDn > subDn_(s.nextDate) + SUB_PERIODS[s.period].grace;
+    lines.push([
+      stale ? '끊긴 듯(후보 제외)' : '후보', s.names[0], s.names.join(' / '), s.amount,
+      s.prevAmount ? s.prevAmount + '(' + s.changedDate + ')' : '', s.period, s.count, s.lastDate, s.nextDate, s.card || '-'
+    ].join('\t'));
+  });
+  const text = lines.join('\n');
+  Logger.log(text);
+  return text;
 }
 
 // ============================================================
@@ -1580,7 +2308,7 @@ function payWarnings_(loanTitles) {
   return out;
 }
 
-// 헤더 알림 목록: 잔액 부족 + 예산 초과
+// 헤더 알림 목록: 잔액 부족 + 예산 초과 + 구독 결제 예정
 function buildAlerts_(categoryMap, items) {
   const alerts = [];
   const loanTitles = items
@@ -1618,6 +2346,9 @@ function buildAlerts_(categoryMap, items) {
       });
     }
   });
+
+  // 구독: 다음 예상 결제일 3일 전 + 해지 예정인데 또 결제된 경우
+  try { subAlerts_().forEach(a => alerts.push(a)); } catch (e) {}
 
   alerts.sort((a, b) => (a.level === b.level ? 0 : (a.level === 'danger' ? -1 : 1)));
   return alerts;
@@ -1896,7 +2627,7 @@ function setupAutoRules() {
 }
 
 function emptyRules_() {
-  return { ignore: [], myName: [], loan: [], termLoan: [], payee: [], cardBill: [], interest: [], subExclude: [], subscribe: [] };
+  return { ignore: [], myName: [], loan: [], termLoan: [], payee: [], cardBill: [], interest: [], subExclude: [], subscribe: [], subSplit: [] };
 }
 
 function loadRules_() {
@@ -1918,6 +2649,7 @@ function loadRules_() {
     else if (kind === '이자') out.interest.push(rule);
     else if (kind === '구독제외') out.subExclude.push(rule);
     else if (kind === '구독') out.subscribe.push(rule);
+    else if (kind === '구독분리') out.subSplit.push(rule);
   });
   return out;
 }
