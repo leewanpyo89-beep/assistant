@@ -22,6 +22,11 @@ const RETRY_MAX = 5;            // 실패한 문자를 자동 재처리하는 �
 const RECEIVE_LOG_MAX = 200;    // 수신로그 최대 보관 줄 수
 const ACCESS_LOG_MAX = 500;     // 접속기록 최대 보관 줄 수
 const MATCH_SECONDS = 600;      // 카드 문자와 은행 알림이 같은 결제인지 비교하는 시간(초)
+const BIG_OUT_AMOUNT = 300000;  // 이 금액 이상 출금 알림은 기록해도 폰 알림을 지우지 않고 남김
+const PING_STALE_HOURS = 8;     // 폰(매크로드로이드) 신호가 이 시간 넘게 없으면 앱에 경고
+const CLEAR_SIGNAL = 'CLEARNOTI'; // 문자·알림 매크로가 폰 알림을 지우는 신호 (응답 JSON의 clear 값)
+const CLEARED_MARK = ' [폰 알림 지움]'; // 수신로그 처리 결과 뒤에 붙는 표시
+const PAY_LOG_MAX = 1000;       // 카카오페이 알림은 문구 확인용으로 수신로그에 이만큼까지 남김
 const ADVICE_REGEN_MINUTES = 60; // 내역이 바뀌었을 때 AI 조언을 다시 만드는 최소 간격(분)
 
 // ============================================================
@@ -186,7 +191,7 @@ function setEventPeople_(ev, people) {
 // 로그 / 알림
 // ============================================================
 // 수신로그: 문자 수신 내용과 처리 결과 (토큰은 가려서 저장, 최근 200건만 유지)
-function writeLog_(paramStr, bodyStr, statusStr) {
+function writeLog_(paramStr, bodyStr, statusStr, bodyMax) {
   try {
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     let sh = ss.getSheetByName('수신로그');
@@ -197,7 +202,7 @@ function writeLog_(paramStr, bodyStr, statusStr) {
     sh.appendRow([
       nowStr_(),
       maskSecret_(paramStr).slice(0, 300),
-      maskSecret_(bodyStr).slice(0, 400),
+      maskSecret_(bodyStr).slice(0, bodyMax || 400),
       maskSecret_(statusStr).slice(0, 500)
     ]);
     trimSheet_(sh, RECEIVE_LOG_MAX);
@@ -308,6 +313,9 @@ function doPost(e) {
       return handleApi_(parsedJson);
     }
 
+    // 문자·은행 알림이 들어왔다는 것 자체가 폰 자동 연동이 살아 있다는 신호 (ping과 같이 갱신)
+    touchPing_();
+
     // 은행 앱 알림인지 확인 (알림 매크로는 src=noti 를 같이 보냄)
     const P = (e && e.parameter) || {};
     const J = parsedJson || {};
@@ -332,7 +340,7 @@ function doPost(e) {
 
     if (!rawText) {
       writeLog_(paramStr, rawContents, '중단: 실제 문자 내용 비어있음');
-      return jsonOut_({ status: 'empty' });
+      return notiOut_({ status: 'empty' }, false);
     }
 
     let rules = emptyRules_();
@@ -340,21 +348,48 @@ function doPost(e) {
       rules = loadRules_();
     } catch (ruleErr) {}
 
+    // 카카오페이 알림(카톡의 카카오페이 메시지)은 은행 알림 처리로 보내지 않고 따로 처리
+    // (본문에 '카카오뱅크'가 있어도 은행 알림으로 보지 않음). 문구 확인 전이라 폰 알림은 지우지 않음
+    if (isKakaoPayNoti_(notiApp, notiTitle)) {
+      let payResult;
+      let payStatus = 'ok';
+      if (isIgnoredText_(rawText, rules)) {
+        payResult = '무시: 제외 키워드가 들어 있음 (카카오페이)';
+        payStatus = 'ignored';
+      } else if (isDuplicate_(rawText)) {
+        payResult = '무시: 같은 내용이 ' + DEDUP_SECONDS + '초 안에 이미 들어옴 (카카오페이)';
+        payStatus = 'duplicate';
+      } else {
+        payResult = handleKakaoPay_(rawText);
+      }
+      // 실제 문구를 아직 모르므로 제목+본문을 길게 남김
+      writeLog_(paramStr, rawText, payResult, PAY_LOG_MAX);
+      return notiOut_(payStatus === 'ok' ? { status: 'ok', result: payResult } : { status: payStatus }, false);
+    }
+
     if (isIgnoredText_(rawText, rules)) {
-      writeLog_(paramStr, rawContents, '무시: 제외 키워드가 들어 있음');
-      return jsonOut_({ status: 'ignored' });
+      writeLog_(paramStr, rawContents, '무시: 제외 키워드가 들어 있음' + CLEARED_MARK);
+      return notiOut_({ status: 'ignored' }, true);
     }
 
     if (isDuplicate_(rawText)) {
       writeLog_(paramStr, rawContents, '무시: 같은 내용이 ' + DEDUP_SECONDS + '초 안에 이미 들어옴');
-      return jsonOut_({ status: 'duplicate' });
+      return notiOut_({ status: 'duplicate' }, false);
+    }
+
+    // KB Pay 사용 알림: 같은 결제를 카드 승인 문자가 기록하므로 가계부엔 넣지 않고 폰 알림만 지움
+    if (isNoti && isKbPayUse_(notiApp, rawText)) {
+      writeLog_(paramStr, rawContents, '무시: KB Pay 사용 알림 (같은 결제는 카드 승인 문자로 기록)' + CLEARED_MARK);
+      return notiOut_({ status: 'ignored' }, true);
     }
 
     const result = isNoti
       ? handleBankNotice_(rawText, notiApp, rules)
       : processInputText(rawText, null, { fromSms: true });
-    writeLog_(paramStr, rawContents, result);
-    return jsonOut_({ status: 'ok', result: result });
+    // 가계부에 정상 기록된 경우만 폰 알림을 지움 (30만원 이상 출금은 직접 확인하도록 남김)
+    const clear = canClearNoti_(result) && !isBigOut_(rawText);
+    writeLog_(paramStr, rawContents, clear ? String(result).slice(0, 480) + CLEARED_MARK : result);
+    return notiOut_({ status: 'ok', result: result }, clear);
   } catch (error) {
     const msg = String((error && error.message) ? error.message : error);
     // AI 서버 문제로 실패한 경우에만 대기열에 넣어 나중에 자동 재처리
@@ -362,11 +397,11 @@ function doPost(e) {
       try {
         enqueuePending_(rawText, msg);
         writeLog_(paramStr, rawContents, '대기열 등록(자동 재처리 예정): ' + msg);
-        return jsonOut_({ status: 'queued' });
+        return notiOut_({ status: 'queued' }, false);
       } catch (qErr) {}
     }
     writeLog_(paramStr, rawContents, '에러: ' + msg);
-    return jsonOut_({ status: 'error', message: msg });
+    return notiOut_({ status: 'error', message: msg }, false);
   }
 }
 
@@ -375,6 +410,11 @@ function doPost(e) {
 // ============================================================
 function handleApi_(req) {
   try {
+    // 폰 '연결확인' 매크로 (2시간마다): 마지막 신호 시각만 저장. 수신로그에는 안 남김
+    if (req.action === 'ping') {
+      touchPing_();
+      return jsonOut_({ status: 'ok' });
+    }
     let month = String(req.month || '');
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) month = '';
 
@@ -419,6 +459,101 @@ function handleApi_(req) {
   } catch (error) {
     const msg = String((error && error.message) ? error.message : error);
     return jsonOut_({ status: 'error', message: maskSecret_(msg).slice(0, 300) });
+  }
+}
+
+// ============================================================
+// 문자·알림 매크로 응답 (폰 알림 지우기 신호) / 폰 연결 확인 / 카카오페이·KB Pay 알림
+// ============================================================
+// 문자·알림 매크로에 주는 응답. 폰 알림을 지워도 될 때만 "clear":"CLEARNOTI"를 넣음
+// 매크로는 응답 본문에 CLEARNOTI(대소문자 무시)가 있는지만 보므로, 다른 곳에는 그 글자가 섞이지 않게 바꿔 둠
+function notiOut_(obj, clear) {
+  let s = JSON.stringify(obj).replace(/clearnoti/gi, 'clear-noti');
+  if (clear) s = s.replace(/\}$/, ',"clear":"' + CLEAR_SIGNAL + '"}');
+  return ContentService.createTextOutput(s).setMimeType(ContentService.MimeType.JSON);
+}
+
+// 처리 결과로 폰 알림을 지워도 되는지
+//   지움: 가계부에 정상 기록됨 (지출·수입·이체·대출 상환)
+//   남김: 확인 필요, 못 찾음, 건너뜀, 처리할 내역 없음, 중복, 입출금 알림 아님 등
+function canClearNoti_(result) {
+  const r = String(result || '');
+  if (/확인 필요|못 찾음|건너뜀|처리할 내역 없음|대기열|실패|에러/.test(r)) return false;
+  return r.split(' / ').some(s => /^(\[[^\]]*\]\s*)?(지출|수입|이체):/.test(s.trim()));
+}
+
+// 30만원 이상 출금 알림·문자인지 (기록은 하되 폰 알림은 남겨서 직접 확인하게 함)
+function isBigOut_(text) {
+  const p = parseBankNotice_(text);
+  return !!(p && p.dir === '출금' && p.amount >= BIG_OUT_AMOUNT);
+}
+
+// 폰에서 신호가 온 시각을 저장 ('연결확인' 매크로의 ping, 문자·은행 알림)
+function touchPing_() {
+  try { PropertiesService.getScriptProperties().setProperty('LAST_PING', nowStr_()); } catch (e) {}
+}
+
+function lastPingTime_() {
+  let s = '';
+  try { s = String(PropertiesService.getScriptProperties().getProperty('LAST_PING') || '').trim(); } catch (e) {}
+  const m = s.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}:\d{2})$/);
+  if (!m) return null;
+  const d = new Date(m[1] + 'T' + m[2] + '+09:00');
+  return isNaN(d.getTime()) ? null : d;
+}
+
+// 폰 자동 연동이 끊긴 것 같으면 앱 경고 (신호를 한 번도 받은 적 없으면 경고하지 않음)
+function pingAlert_() {
+  const last = lastPingTime_();
+  if (!last) return null;
+  if (Date.now() - last.getTime() <= PING_STALE_HOURS * 3600 * 1000) return null;
+  const sameDay = Utilities.formatDate(last, 'Asia/Seoul', 'yyyy-MM-dd') === Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM-dd');
+  const when = Utilities.formatDate(last, 'Asia/Seoul', sameDay ? 'H시 m분' : 'M월 d일 H시 m분');
+  return {
+    level: 'danger',
+    kind: 'ping',
+    title: '폰 자동 연동이 끊긴 것 같아요 (마지막 신호 ' + when + ')',
+    text: '매크로드로이드·배터리 설정·데이터 연결을 확인하세요.'
+  };
+}
+
+// 카카오페이 알림인지: 앱이 카카오톡·카카오페이이고 제목에 '카카오페이'가 있음
+function isKakaoPayNoti_(app, title) {
+  return /카카오톡|카카오페이|kakao\s*talk|kakao\s*pay/i.test(String(app || '')) &&
+    /카카오페이|kakao\s*pay/i.test(String(title || ''));
+}
+
+// KB Pay 앱의 "[KB Pay 사용 알림]" (카드 결제 알림)
+function isKbPayUse_(app, text) {
+  return /KB\s*Pay/i.test(String(app || '') + ' ' + String(text || '')) && /사용\s*알림/.test(String(text || ''));
+}
+
+// 카카오페이 알림 처리 → 결과 문자열 (수신로그에 남음). 실제 문구를 아직 몰라 보수적으로 처리
+//   카드사 이름이 있는 결제: 카드 문자로 이미 기록되므로 건너뜀
+//   페이머니·계좌 결제: 지출로 기록 (메모에 [카카오페이])
+//   충전·송금·받기, 그 밖의 알림: 로그만 남김
+function handleKakaoPay_(rawText) {
+  const t = String(rawText || '');
+  const tag = '[카카오페이] ';
+  if (/취소|환불/.test(t)) return tag + '로그만: 취소·환불 알림';
+  const isPay = /결제\s*(완료|승인|금액|되었|됐)|결제했/.test(t);
+  if (!isPay) {
+    if (/충전|송금|보냈|받았|받기|받은|입금|출금|정산|이체/.test(t)) return tag + '로그만: 충전·송금·받기 알림';
+    return tag + '로그만: 결제 알림이 아님';
+  }
+  const isMoney = /머니|계좌/.test(t);
+  const cardCo = /(신한|국민|KB|현대|삼성|롯데|하나|우리|BC|비씨|NH|농협|씨티|IBK|기업|수협|카카오뱅크|토스뱅크|케이뱅크)\s*(체크|신용)?\s*카드|신용카드|체크카드/i;
+  if (cardCo.test(t) || (/카드/.test(t) && !isMoney)) return tag + '건너뜀: 카드 결제 (카드 문자로 기록됨)';
+  if (!isMoney) return tag + '로그만: 결제 수단을 몰라 기록 안 함 (확인 필요)';
+  try {
+    return tag + processInputText(tag + t, null, { fromKakaoPay: true });
+  } catch (err) {
+    const msg = String((err && err.message) ? err.message : err);
+    if (msg.indexOf('[AI실패]') === 0) {
+      enqueuePending_(tag + t, msg);
+      return tag + '대기열 등록(자동 재처리 예정): ' + msg;
+    }
+    throw err;
   }
 }
 
@@ -770,6 +905,10 @@ function processInputText(text, baseTime, opts) {
 - 결정되지 않은 제안("~할까?")만 있고 확정된 약속이 없으면, 가장 유력한 안을 일정으로 등록하되 장소가 안 정해졌으면 location은 "미정"
 - 금액 결제·송금 이야기가 아니라면 지출·수입으로 기록하지 마세요.
 ` : '';
+  const payHint = opts.fromKakaoPay ? '\n[카카오페이 결제 알림 안내]\n' +
+    '이번 입력 텍스트는 카카오페이머니·계좌로 결제했다는 카카오페이 알림입니다.\n' +
+    '- 결제한 곳(가맹점)을 title, 실제 결제 금액을 amount로 하는 지출(expense) 하나만 create 하세요.\n' +
+    '- 충전 금액, 남은 머니, 포인트·혜택 금액은 amount로 쓰지 마세요.\n' : '';
 
   const prompt = `
 현재 시각은 ${nowKst} (한국 시간)입니다.
@@ -801,7 +940,7 @@ ${contextText}
 15. 사람과 주고받은 돈은 방향을 잘 볼 것. "민수한테 5만원 송금했어", "민수에게 이체", "민수한테 3만원 보냈어·줬어"처럼 내가 보낸 돈이면 target_type은 "expense", category는 "기타", title은 받는 사람 이름. "민수한테서 5만원 받았어", "민수가 보내줬어", "민수 5만원 입금됐어"처럼 내가 받은 돈이면 "income". 받았다는 말 없이 "송금"·"이체"만 있으면 보낸 돈(지출)으로 볼 것
 
 예: "20일 민수 약속 장소 홍대로 정해졌어" → 20일 기존 일정을 update, location은 "홍대", 나머지(제목·시간·사람)는 기존 값 유지
-${shareHint}
+${shareHint}${payHint}
 입력 텍스트:
 """${text}"""
 
@@ -898,14 +1037,20 @@ ${shareHint}
         if (tType === 'expense' && isSubscriptionText_(item.title, text, subRules)) item.category = SUB_CATEGORY;
         // 같은 결제가 은행 알림으로 먼저 기록됐으면, 그 줄을 카드 문자 내용(상호명)으로 바꿔 끼움
         if (tType === 'expense' && opts.fromSms) {
-          const replaced = replaceBankRow_(sheet, amt, item, text);
+          // 농협 체크카드 문자면, 농협 출금 알림으로 먼저 적힌 줄(카드대금 이체 포함)을 이 내용으로 바꿈
+          const nhCard = isNhCardSms_(text);
+          let replaced = nhCard ? replaceNhBankRow_(sheet, amt, item, text) : '';
+          if (!replaced) {
+            replaced = replaceBankRow_(sheet, amt, item, text);
+            if (replaced && nhCard) replaced += ' · 체크카드 중복';
+          }
           if (replaced) {
             savedLogs.push(replaced);
             return;
           }
         }
         sheet.appendRow([item.date, typeLabel, item.category, item.title, amt, text]);
-        if (tType === 'expense') rememberExpense_(opts, amt, sheet.getLastRow());
+        if (tType === 'expense') rememberExpense_(opts, amt, sheet.getLastRow(), opts.fromSms && isNhCardSms_(text));
         savedLogs.push(`${typeLabel}: ${item.title} (${amt.toLocaleString()}원)`);
       } else if (tType === 'schedule') {
         const timeStr = isValidTime_(item.time) ? item.time : '09:00';
@@ -2351,6 +2496,9 @@ function buildAlerts_(categoryMap, items) {
   // 구독: 다음 예상 결제일 3일 전 + 해지 예정인데 또 결제된 경우
   try { subAlerts_().forEach(a => alerts.push(a)); } catch (e) {}
 
+  // 폰 자동 연동(매크로드로이드) 신호가 8시간 넘게 없음
+  try { const pa = pingAlert_(); if (pa) alerts.push(pa); } catch (e) {}
+
   alerts.sort((a, b) => (a.level === b.level ? 0 : (a.level === 'danger' ? -1 : 1)));
   return alerts;
 }
@@ -2738,12 +2886,58 @@ function cacheHas_(key) {
 }
 
 // 카드 문자·은행 알림으로 기록한 지출을 잠시 기억 (같은 결제 중복 방지)
-function rememberExpense_(opts, amt, row) {
+function rememberExpense_(opts, amt, row, nhCard) {
   try {
     const c = CacheService.getScriptCache();
     if (opts.fromSms) c.put('smsamt_' + amt, '1', MATCH_SECONDS);
+    if (opts.fromSms && nhCard) c.put('nhcard_' + amt, '1', MATCH_SECONDS);
     if (opts.fromBank) c.put('bankrow_' + amt, String(row), MATCH_SECONDS);
+    if (opts.fromBank && opts.nhBank) c.put('nhbank_' + amt, String(row), MATCH_SECONDS);
   } catch (e) {}
+}
+
+// ---------- 농협 체크카드 이중 기록 방지 ----------
+// 농협 계좌 출금 알림과 농협 체크카드 승인 문자가 10분 안에 같은 금액으로 들어오면(어느 쪽이 먼저든)
+// 내역은 하나(카드 문자 내용)만 남기고, 은행 알림 쪽은 잔액만 저장
+function isNhCardSms_(text) {
+  const t = String(text || '');
+  return /NH|농협/.test(t) && /승인/.test(t) && /카드|체크/.test(t) && !/취소/.test(t);
+}
+
+// 농협 출금 알림이 왔을 때: 같은 금액의 농협 체크카드 문자가 먼저 기록됐는지 (찾으면 표시를 지움)
+function takeNhCardMatch_(amt) {
+  try {
+    const c = CacheService.getScriptCache();
+    if (!c.get('nhcard_' + amt)) return false;
+    c.remove('nhcard_' + amt);
+    c.remove('smsamt_' + amt);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// 농협 출금 알림으로 먼저 적은 줄을 잠시 기억 (뒤에 오는 체크카드 문자가 이 줄을 바꿔 끼움)
+function rememberNhBankRow_(amt, row) {
+  try { CacheService.getScriptCache().put('nhbank_' + amt, String(row), MATCH_SECONDS); } catch (e) {}
+}
+
+// 농협 출금 알림이 먼저 와서 적힌 줄(지출 또는 카드대금 이체)을 체크카드 문자 내용으로 교체
+function replaceNhBankRow_(sheet, amt, item, text) {
+  try {
+    const c = CacheService.getScriptCache();
+    const row = Number(c.get('nhbank_' + amt));
+    if (!row || row < 2 || row > sheet.getLastRow()) return '';
+    const v = sheet.getRange(row, 1, 1, 5).getValues()[0];
+    const type = String(v[1]).trim();
+    if ((type !== '지출' && type !== '이체') || num_(v[4]) !== amt) return '';
+    sheet.getRange(row, 1, 1, 6).setValues([[item.date, '지출', item.category, item.title, amt, text]]);
+    c.remove('nhbank_' + amt);
+    c.remove('bankrow_' + amt);
+    return '지출: ' + item.title + ' (' + amt.toLocaleString() + '원) · 체크카드 중복: 농협 출금 알림으로 먼저 적은 줄을 카드 문자 내용으로 바꿈';
+  } catch (e) {
+    return '';
+  }
 }
 
 // 은행 알림이 먼저 와서 기록된 줄을 카드 문자 내용으로 교체
@@ -2756,6 +2950,7 @@ function replaceBankRow_(sheet, amt, item, text) {
     if (String(v[1]).trim() !== '지출' || num_(v[4]) !== amt) return '';
     sheet.getRange(row, 1, 1, 6).setValues([[item.date, '지출', item.category, item.title, amt, text]]);
     c.remove('bankrow_' + amt);
+    c.remove('nhbank_' + amt);
     return `지출: ${item.title} (${amt.toLocaleString()}원, 은행 알림 기록을 카드 문자 내용으로 교체)`;
   } catch (e) {
     return '';
@@ -2786,6 +2981,8 @@ function handleBankNotice_(rawText, app, rules) {
     if (tl) return tag + recordLoanPayment_(tl.title || tl.key, amt, today, rawText);
   }
 
+  // 농협 출금: 농협 체크카드 승인 문자와 같은 결제인지 비교 (어느 쪽이 먼저 와도 내역은 하나만)
+  const nhOut = bank === '농협' && p.dir === '출금';
   const mine = !!findRule_(p.cleanText, rules.myName);
   const payee = findRule_(p.cleanText, rules.payee);
 
@@ -2802,12 +2999,16 @@ function handleBankNotice_(rawText, app, rules) {
       const interest = findRule_(p.cleanText, rules.interest);
       if (interest) {
         logs.push(recordLoanInterest_(debtName, amt, today, rawText));
+      } else if (nhOut && takeNhCardMatch_(amt)) {
+        // 농협 체크카드 문자로 이미 기록된 결제: 내역은 더 적지 않고 잔액만 반영
+        logs.push('무시: 체크카드 중복 (카드 문자로 이미 기록됨, 잔액만 반영 · ' + amt.toLocaleString() + '원)');
       } else if (payee) {
         logs.push(add_('지출', payee.category || '기타', payee.title || who));
       } else if (mine || p.isAtm) {
         logs.push(add_('수입', '수입', debtName + ' 인출'));
       } else {
         logs.push(add_('지출', '기타', who + ' 출금 (확인 필요)'));
+        if (nhOut) rememberNhBankRow_(amt, ledger.getLastRow());
       }
       logs.push(adjustDebt_(debtName, amt, p.balance));
     } else {
@@ -2825,16 +3026,25 @@ function handleBankNotice_(rawText, app, rules) {
   }
 
   // ---------- 일반 계좌 출금 ----------
+  // 농협 체크카드 승인 문자가 10분 안에 같은 금액으로 먼저 기록됐으면, 이 알림은 잔액만 저장(위에서 저장함)
+  if (nhOut && takeNhCardMatch_(amt)) {
+    return tag + '무시: 체크카드 중복 (카드 문자로 이미 기록됨, 잔액만 저장 · ' + amt.toLocaleString() + '원)';
+  }
   if (payee) return tag + add_('지출', payee.category || '기타', payee.title || who);
   if (mine) return tag + add_('이체', '이체', '내 계좌 이체(보냄)');
   const card = findRule_(p.cleanText, rules.cardBill);
-  if (card) return tag + add_('이체', '이체', card.title || '카드대금');
+  if (card) {
+    const cardLog = add_('이체', '이체', card.title || '카드대금');
+    // 체크카드 결제가 '카드' 단어 때문에 카드대금으로 잡혔을 수 있으니, 뒤에 오는 체크카드 문자가 바꿔 끼울 수 있게 기억
+    if (nhOut) rememberNhBankRow_(amt, ledger.getLastRow());
+    return tag + cardLog;
+  }
   if (p.isAtm) return tag + add_('지출', '기타', '현금 인출');
   if (cacheHas_('smsamt_' + amt)) {
     return tag + '무시: 같은 금액이 카드 문자로 방금 기록됨 (' + amt.toLocaleString() + '원)';
   }
   // 나머지(자동이체·결제 등)는 AI가 상호명과 카테고리를 판단
-  return tag + processInputText(rawText, null, { fromBank: true });
+  return tag + processInputText(rawText, null, { fromBank: true, nhBank: nhOut });
 }
 
 // 일반 대출 상환: 실제 빠진 금액을 지출로 기록하고, 이자를 뺀 원금만큼 잔액을 줄임
