@@ -1361,6 +1361,7 @@ function getStatsData_(mode, period) {
   let totalExpense = 0;
   let totalIncome = 0;
   const categoryMap = {};
+  const categoryItems = {};   // 카테고리별 지출 내역 (통계에서 카테고리를 누르면 보여 줌)
   const monthly = [];
   for (let i = 1; i <= 12; i++) monthly.push({ ym: per.slice(0, 4) + '-' + (i < 10 ? '0' : '') + i, expense: 0, income: 0 });
 
@@ -1377,6 +1378,12 @@ function getStatsData_(mode, period) {
       if (type === '지출') {
         totalExpense += amount;
         categoryMap[category] = (categoryMap[category] || 0) + amount;
+        (categoryItems[category] = categoryItems[category] || []).push({
+          rowIndex: i + 2,
+          date: rowDate,
+          title: String(data[i][3] || '').trim(),
+          amount: amount
+        });
         monthly[mi].expense += amount;
       } else if (type === '수입') {
         totalIncome += amount;
@@ -1386,7 +1393,11 @@ function getStatsData_(mode, period) {
   }
 
   const categoryBreakdown = Object.keys(categoryMap)
-    .map(cat => ({ category: cat, amount: categoryMap[cat] }))
+    .map(cat => {
+      // 최근 날짜가 위로 (같은 날이면 나중에 적은 줄이 위로)
+      const items = categoryItems[cat].sort((a, b) => (a.date === b.date ? b.rowIndex - a.rowIndex : (a.date < b.date ? 1 : -1)));
+      return { category: cat, amount: categoryMap[cat], count: items.length, items: items };
+    })
     .sort((a, b) => b.amount - a.amount);
 
   let budgets = {};

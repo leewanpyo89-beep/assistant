@@ -221,7 +221,7 @@
     .stat-top span { font-size: 13px; font-weight: 600; color: #6B7684; }
     .stat-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; gap: 2px; background: #F1F5F9; margin-bottom: 20px; }
     .stat-bar div { height: 100%; }
-    .stat-item { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+    .stat-item { width: 100%; display: flex; align-items: center; gap: 12px; margin-bottom: 16px; text-align: left; }
     .stat-main { flex: 1; min-width: 0; }
     .stat-line { display: flex; justify-content: space-between; align-items: center; margin-bottom: 5px; }
     .stat-name { font-size: 15px; font-weight: 700; }
@@ -229,6 +229,14 @@
     .stat-amt { font-size: 15px; font-weight: 700; }
     .stat-track { height: 6px; border-radius: 999px; background: #F1F5F9; overflow: hidden; }
     .stat-track div { height: 100%; border-radius: 999px; }
+    .stat-name .stat-caret { font-size: 10px; color: #8B95A1; }
+    .stat-items { margin: -6px 0 18px; padding: 2px 12px; border-radius: 14px; background: #F8FAFC; }
+    .si-row { width: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 0; text-align: left; border-bottom: 1px solid #EEF1F4; }
+    .si-row:last-child { border-bottom: none; }
+    .si-date { width: 62px; flex-shrink: 0; font-size: 12px; font-weight: 600; color: #8B95A1; }
+    .si-title { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; color: #333D4B; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .si-amt { flex-shrink: 0; font-size: 14px; font-weight: 700; color: #191F28; white-space: nowrap; }
+    .si-note { padding: 10px 0; font-size: 13px; color: #8B95A1; }
 
     /* 예산 · 구독 (통계) */
     .bud-item { margin-bottom: 14px; }
@@ -873,6 +881,8 @@
     var statMode = 'month';
     var statPeriod = '';
     var statData = null;
+    var statOpenCat = '';   // 통계에서 펼쳐 둔 카테고리
+    var statCatList = [];   // 지금 그려진 카테고리 목록 (누를 때 번호로 찾음)
     var debts = [];
     var fixedItems = [];
     var savings = [];
@@ -1152,6 +1162,7 @@
         currentYm = appData.selectedMonth || currentYm;
         writeCache(currentYm, appData);
         renderAll();
+        if (activeTab === 'stats') fetchStats();
       } else {
         showToast('처리에 실패했습니다.');
       }
@@ -1893,19 +1904,64 @@
       }
       var barHtml = '';
       var listHtml = '';
+      statCatList = cats;
       for (var k = 0; k < cats.length; k++) {
         var c = cats[k];
         var meta = CAT[c.category] || CAT['기타'];
         var pct = Math.round((c.amount / exp) * 100);
+        var open = statOpenCat === c.category;
         barHtml += '<div style="width:' + Math.max(3, (c.amount / exp) * 100) + '%; background:' + meta.bar + ';"></div>';
-        listHtml += '<div class="stat-item">' + iconBadge(c.category) +
+        // 카테고리를 누르면 그 카테고리 내역이 아래로 펼쳐짐 (한 번 더 누르면 접힘)
+        listHtml += '<button type="button" class="stat-item" onclick="toggleStatCat(' + k + ')">' + iconBadge(c.category) +
                       '<div class="stat-main">' +
-                        '<div class="stat-line"><div class="stat-name">' + esc(c.category) + '<span>' + pct + '%</span></div><div class="stat-amt tnum">' + won(c.amount) + '</div></div>' +
+                        '<div class="stat-line"><div class="stat-name">' + esc(c.category) + '<span>' + pct + '%' + (c.count ? ' · ' + c.count + '건' : '') + '</span>' +
+                          '<span class="stat-caret">' + (open ? '▲' : '▼') + '</span></div><div class="stat-amt tnum">' + won(c.amount) + '</div></div>' +
                         '<div class="stat-track"><div style="width:' + pct + '%; background:' + meta.bar + ';"></div></div>' +
-                      '</div></div>';
+                      '</div></button>';
+        if (open) listHtml += statItemsHtml(k);
       }
       barEl.innerHTML = barHtml;
       listEl.innerHTML = listHtml;
+    }
+
+    function toggleStatCat(k) {
+      var c = statCatList[k];
+      if (!c) return;
+      statOpenCat = statOpenCat === c.category ? '' : c.category;
+      renderStats();
+    }
+
+    function statDayLabel(d) {
+      var dt = new Date(d + 'T00:00:00');
+      var wd = isNaN(dt.getTime()) ? '' : ' (' + '일월화수목금토'.charAt(dt.getDay()) + ')';
+      return Number(d.slice(5, 7)) + '/' + Number(d.slice(8, 10)) + wd;
+    }
+
+    // 펼친 카테고리의 내역 목록. 내역을 누르면 수정 창이 열림
+    function statItemsHtml(k) {
+      var items = statCatList[k].items;
+      if (!items) return '<div class="stat-items"><div class="si-note">내역을 불러오는 중...</div></div>';
+      if (!items.length) return '<div class="stat-items"><div class="si-note">내역이 없어요</div></div>';
+      var h = '<div class="stat-items">';
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        h += '<button type="button" class="si-row" onclick="openStatItem(' + k + ',' + i + ')">' +
+               '<span class="si-date tnum">' + esc(statDayLabel(it.date)) + '</span>' +
+               '<span class="si-title">' + esc(it.title || '(내용 없음)') + '</span>' +
+               '<span class="si-amt tnum">-' + won(it.amount) + '</span>' +
+             '</button>';
+      }
+      return h + '</div>';
+    }
+
+    function openStatItem(k, i) {
+      var c = statCatList[k];
+      var it = c && c.items && c.items[i];
+      if (!it) return;
+      // 수정 창은 rowRegistry 번호로 내역을 찾으므로, 누른 순간 등록하고 엶
+      var idx = rowRegistry.length;
+      rowRegistry.push({ type: '지출', date: it.date, title: it.title, category: c.category, amount: it.amount, rowIndex: it.rowIndex });
+      openEditModal(idx);
     }
 
     /* 예산 · 구독 (월별 통계 아래) */
