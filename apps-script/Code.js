@@ -383,6 +383,14 @@ function doPost(e) {
       return notiOut_({ status: 'ignored' }, true);
     }
 
+    // 마통 한도초과(이자) 안내: 가계부엔 아직 안 적고 금액만 기억 → 같은 금액이 출금되면 그때 이자 지출로 기록
+    const over = parseLoanOverLimit_(rawText, rules);
+    if (over) {
+      const overLog = handleLoanOverLimit_(over);
+      writeLog_(paramStr, rawContents, overLog);
+      return notiOut_({ status: 'ok', result: overLog }, false);
+    }
+
     const result = isNoti
       ? handleBankNotice_(rawText, notiApp, rules)
       : processInputText(rawText, null, { fromSms: true });
@@ -2760,6 +2768,7 @@ function fallbackAdvice_(s) {
 //   무시: 이 단어가 있는 알림·문자는 기록하지 않음
 //   내이름: 내 이름으로 오가는 돈은 내 계좌끼리 이체로 봄 (공유 대화에서 본인 이름으로도 씀)
 //   마통 / 대출: 이 번호가 있으면 마통 알림 / 대출 상환. 제목 = 부채현황의 항목명
+//     (마통 키워드는 한도초과(이자) 안내 문자를 알아볼 때도 씀: 상품명이나 계좌번호)
 //   받는사람: 이 사람에게 보낸 돈은 지출 (카테고리·제목대로 기록)
 const RULE_HEADERS = ['종류', '키워드', '카테고리', '제목', '설명'];
 const RULE_DEFAULTS = [
@@ -3041,6 +3050,11 @@ function handleBankNotice_(rawText, app, rules) {
   if (nhOut && takeNhCardMatch_(amt)) {
     return tag + '무시: 체크카드 중복 (카드 문자로 이미 기록됨, 잔액만 저장 · ' + amt.toLocaleString() + '원)';
   }
+  // 마통 한도초과(이자) 안내에서 기억한 금액과 같으면: 마통에 이자만큼 채워 넣은 것 → 이자 지출, 부채 잔액은 다시 뺌
+  const loanInt = takeLoanInterest_(amt);
+  if (loanInt) {
+    return tag + recordLoanInterest_(loanInt.name, amt, today, rawText) + ' / ' + adjustDebt_(loanInt.name, -amt, null);
+  }
   if (payee) return tag + add_('지출', payee.category || '기타', payee.title || who);
   if (mine) return tag + add_('이체', '이체', '내 계좌 이체(보냄)');
   const card = findRule_(p.cleanText, rules.cardBill);
@@ -3116,6 +3130,62 @@ function recordLoanPayment_(debtName, amt, dateStr, rawText) {
       try { lock.releaseLock(); } catch (e) {}
     }
   }
+}
+
+// ============================================================
+// 마통 한도초과(이자) 안내 문자
+// ============================================================
+// 마통을 한도까지 쓰고 있으면 매달 이자가 붙을 때 "한도초과 · 초과금액 N원, 입금해 주세요" 문자가 옴.
+// 문자의 상품명·계좌번호가 [자동분류] 마통 규칙과 맞으면 금액을 기억하고 부채 잔액에 더함.
+// LOAN_INT_DAYS일 안에 같은 금액이 출금되면(내 이름으로 보내기 등) 그 출금을 '<항목명> 이자' 지출로 적고 부채 잔액에서 다시 뺌.
+const LOAN_INT_KEY = 'LOAN_INT_WAIT';
+const LOAN_INT_DAYS = 3;
+
+function parseLoanOverLimit_(text, rules) {
+  const t = String(text || '');
+  if (!/한도\s*초과/.test(t)) return null;
+  const m = t.match(/초과\s*금액\s*[:：]?\s*([\d,]+)\s*원/);
+  if (!m) return null;
+  const amount = Number(m[1].replace(/,/g, '')) || 0;
+  if (amount <= 0) return null;
+  const loan = findRule_(t, (rules && rules.loan) || []);
+  if (!loan) return null;
+  return { name: loan.title || loan.key, amount: amount };
+}
+
+function readLoanIntWait_() {
+  let list = [];
+  try { list = JSON.parse(PropertiesService.getScriptProperties().getProperty(LOAN_INT_KEY) || '[]'); } catch (e) {}
+  const since = Date.now() - LOAN_INT_DAYS * 86400000;
+  return (Array.isArray(list) ? list : []).filter(x => x && Number(x.amount) > 0 && Number(x.at) > since);
+}
+
+function writeLoanIntWait_(list) {
+  PropertiesService.getScriptProperties().setProperty(LOAN_INT_KEY, JSON.stringify(list));
+}
+
+function handleLoanOverLimit_(over) {
+  const head = '마통 이자 안내: ' + over.name + ' ' + over.amount.toLocaleString() + '원';
+  const list = readLoanIntWait_();
+  if (list.some(x => x.name === over.name && Number(x.amount) === over.amount)) {
+    return head + ' (같은 안내를 이미 받아 둠, 기록 안 함)';
+  }
+  list.push({ name: over.name, amount: over.amount, at: Date.now() });
+  writeLoanIntWait_(list);
+  return head + ' 기억 (' + LOAN_INT_DAYS + '일 안에 같은 금액이 출금되면 이자 지출로 기록) / ' + adjustDebt_(over.name, over.amount, null);
+}
+
+// 같은 금액의 기억이 있으면 꺼내고(한 번만 씀) 돌려줌
+function takeLoanInterest_(amt) {
+  const list = readLoanIntWait_();
+  let idx = -1;
+  for (let i = 0; i < list.length; i++) {
+    if (Number(list[i].amount) === amt) { idx = i; break; }
+  }
+  if (idx < 0) return null;
+  const hit = list.splice(idx, 1)[0];
+  writeLoanIntWait_(list);
+  return hit;
 }
 
 // 마통 이자: 부채 탭 자동 기록과 겹치지 않게 처리
