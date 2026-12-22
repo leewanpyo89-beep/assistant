@@ -3019,6 +3019,12 @@ function handleBankNotice_(rawText, app, rules) {
       const interest = findRule_(p.cleanText, rules.interest);
       if (interest) {
         logs.push(recordLoanInterest_(debtName, amt, today, rawText));
+        // 이자만큼 미리 넣어 둔 돈이 '상환' 지출로 적혀 있으면 이체로 바꿈 (같은 돈이 지출로 두 번 잡히지 않게)
+        const paidRow = findLoanLedgerRow_(ledger, debtName, '상환', amt, today);
+        if (paidRow > 1) {
+          ledger.getRange(paidRow, 2, 1, 3).setValues([['이체', '이체', '내 계좌 이체(받음)']]);
+          logs.push('같은 금액 상환 줄은 이체로 바꿈 (이자 중복 방지)');
+        }
       } else if (nhOut && takeNhCardMatch_(amt)) {
         // 농협 체크카드 문자로 이미 기록된 결제: 내역은 더 적지 않고 잔액만 반영
         logs.push('무시: 체크카드 중복 (카드 문자로 이미 기록됨, 잔액만 반영 · ' + amt.toLocaleString() + '원)');
@@ -3032,8 +3038,13 @@ function handleBankNotice_(rawText, app, rules) {
       }
       logs.push(adjustDebt_(debtName, amt, p.balance));
     } else {
-      // 마통에 돈을 넣음 = 상환
-      logs.push(add_('지출', DEBT_CATEGORY, debtName + ' 상환'));
+      // 마통에 돈을 넣음 = 상환. 단, 같은 금액의 이자가 이미 지출로 적혀 있으면 그 이자를 채워 넣은 것이므로 이체
+      if (findLoanLedgerRow_(ledger, debtName, '이자', amt, today) > 1) {
+        logs.push(add_('이체', '이체', '내 계좌 이체(받음)'));
+        logs.push('같은 금액 이자가 이미 지출로 적혀 있음 (이자 중복 방지)');
+      } else {
+        logs.push(add_('지출', DEBT_CATEGORY, debtName + ' 상환'));
+      }
       logs.push(adjustDebt_(debtName, -amt, p.balance));
     }
     return tag + logs.join(' / ');
@@ -3186,6 +3197,28 @@ function takeLoanInterest_(amt) {
   const hit = list.splice(idx, 1)[0];
   writeLoanIntWait_(list);
   return hit;
+}
+
+// 가계부에서 LOAN_INT_DAYS일 안에 적힌 '<마통 이름> 이자' 또는 '<마통 이름> 상환' 지출 중 금액이 같은 줄 번호 (없으면 -1)
+function findLoanLedgerRow_(ledger, debtName, suffix, amt, dateStr) {
+  const last = ledger.getLastRow();
+  if (last < 2) return -1;
+  const titles = [debtName + ' ' + suffix];
+  try {
+    const dSheet = getDebtSheet_();
+    const r = findDebtRow_(dSheet, debtName);
+    if (r > 1) titles.push(String(dSheet.getRange(r, 1).getValue() || '').trim() + ' ' + suffix);
+  } catch (e) {}
+  const base = new Date(dateStr + 'T00:00:00+09:00').getTime();
+  const data = ledger.getRange(2, 1, last - 1, 5).getValues();
+  for (let i = data.length - 1; i >= 0; i--) {
+    if (num_(data[i][4]) !== amt) continue;
+    if (String(data[i][1] || '').trim() !== '지출') continue;
+    if (titles.indexOf(String(data[i][3] || '').trim()) === -1) continue;
+    const days = (base - new Date(normalizeDateStr(data[i][0]) + 'T00:00:00+09:00').getTime()) / 86400000;
+    if (days >= 0 && days <= LOAN_INT_DAYS) return i + 2;
+  }
+  return -1;
 }
 
 // 마통 이자: 부채 탭 자동 기록과 겹치지 않게 처리
